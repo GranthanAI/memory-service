@@ -24,7 +24,8 @@ class GroqProvider(BaseLLMProvider):
 
     # How long a health answer is reused. A readiness probe runs every few seconds; it must never cost anything.
     HEALTH_CACHE_SECONDS = 300.0
-    HEALTH_FAILURE_CACHE_SECONDS = 30.0  # a failure is re-checked sooner, so a blip does not hold readiness down for minutes
+    # a failure is re-checked sooner, so a blip does not hold readiness down for minutes
+    HEALTH_FAILURE_CACHE_SECONDS = 30.0
 
     def __init__(self, client: GroqClient, default_model: str):
         self.client = client

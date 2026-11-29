@@ -1,8 +1,11 @@
 """Shared retry -> FAILED (dead-letter) recording for consumers whose events cannot be dropped.
 
-A failed event becomes a row in `retry_jobs`: PENDING with an exponential backoff (RetryScheduler republishes the ORIGINAL payload
-to the job type's topic), or FAILED - the dead-letter record - once MAX_ATTEMPTS is reached or when the payload can never succeed
-(undecodable / missing fields). Used by the ingestion worker, the branch-summary worker and the conversation-delete worker.
+A failed event becomes a row in `retry_jobs`: PENDING with an exponential backoff (RetryScheduler
+republishes the ORIGINAL payload
+to the job type's topic), or FAILED - the dead-letter record - once MAX_ATTEMPTS is reached or when
+the payload can never succeed
+(undecodable / missing fields). Used by the ingestion worker, the branch-summary worker and the
+conversation-delete worker.
 """
 
 import json
@@ -10,7 +13,7 @@ import logging
 import random
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import Optional
 
 from app.core.sentry import capture_consumer_error, payload_event_key
 
@@ -28,8 +31,10 @@ def defer_job(
 ) -> str:
     """Groq is busy: run the job again after Groq's reset (+0-3 s jitter). Returns "deferred" or "dropped".
 
-    A deferral is not a failure and uses no attempt: the scheduler re-dispatches with attempt_count = retry_count + 1, so the
-    stored retry_count is one LESS than the attempt that just ran. The job keeps `deferred_since` in its payload and is dropped
+    A deferral is not a failure and uses no attempt: the scheduler re-dispatches with attempt_count
+    = retry_count + 1, so the
+    stored retry_count is one LESS than the attempt that just ran. The job keeps `deferred_since`
+    in its payload and is dropped
     only after MEMORY_JOB_MAX_AGE_MIN of waiting. Uses the retry_jobs table (polled by RetryScheduler), nothing sleeps.
     """
     from app.clients.groq_budget import MEMORY_JOBS_DEFERRED, MEMORY_JOBS_DROPPED
@@ -84,7 +89,8 @@ def schedule_retry_or_park(
     exc: Exception,
     required_key: str = "conversation_id",
 ) -> str:
-    """Records the failure and returns "retry_scheduled" or "dead_lettered". Raises when the record itself cannot be written, so
+    """Records the failure and returns "retry_scheduled" or "dead_lettered". Raises when the record
+    itself cannot be written, so
     the caller can refuse to commit the offset (a lost event must never be silent)."""
     if cassandra_repo is None:
         raise RuntimeError("no retry store configured")

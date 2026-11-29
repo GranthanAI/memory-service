@@ -26,7 +26,8 @@ class SystemSettings(BaseSettings):
         "development"  # "production" turns on the fail-fast secret checks below
     )
     DEBUG: bool = False
-    # Error reporting: nothing is sent without a DSN. SENTRY_ENVIRONMENT defaults to ENVIRONMENT; SENTRY_RELEASE is the git sha.
+    # Error reporting: nothing is sent without a DSN. SENTRY_ENVIRONMENT defaults to ENVIRONMENT;
+    # SENTRY_RELEASE is the git sha.
     SENTRY_DSN: str = ""
     SENTRY_ENVIRONMENT: str = ""
     SENTRY_RELEASE: str = ""
@@ -34,7 +35,8 @@ class SystemSettings(BaseSettings):
     HTTP_PORT: int = 8000
 
     # ─── Billing integration (integration plan P8) ───────────────────────────
-    # NOTE: billing's gRPC is on 127.0.0.1:50061; this service's OWN gRPC (MEMORY_CONTEXT_GRPC_PORT) is on 50051. Use 127.0.0.1,
+    # NOTE: billing's gRPC is on 127.0.0.1:50061; this service's OWN gRPC (MEMORY_CONTEXT_GRPC_PORT)
+    # is on 50051. Use 127.0.0.1,
     # never localhost, on Windows.
     BILLING_GRPC_TARGET: str = "127.0.0.1:50061"
     BILLING_SERVICE_URL: str = (
@@ -196,7 +198,8 @@ class SystemSettings(BaseSettings):
     MEMORY_JOB_MAX_AGE_MIN: int = (
         120  # a memory job deferred for longer than this is dropped (WARNING + metric)
     )
-    # The Groq model every memory job (summary, facts, branch summary, compaction) runs on. Empty = LLM_MODEL. Keep it a model
+    # The Groq model every memory job (summary, facts, branch summary, compaction) runs on. Empty =
+    # LLM_MODEL. Keep it a model
     # answers do not default to (they default to gpt-oss-120b): Groq limits tokens per minute per model.
     MEMORY_LLM_MODEL: str = ""
     MEMORY_JOB_MAX_TOKENS: int = (
@@ -233,8 +236,10 @@ class SystemSettings(BaseSettings):
     ANCHOR_LLM_EXTRACTION: bool = (
         True  # judgement-based kinds via the model; identifiers are always deterministic
     )
-    # Pin only text the user typed or that came from documents/tools; what the assistant said is stored 'unconfirmed' and never
-    # rendered as an exact, never-dropped Pinned Fact. Default ON: fixes assistant guesses becoming "facts". False = old behaviour.
+    # Pin only text the user typed or that came from documents/tools; what the assistant said is
+    # stored 'unconfirmed' and never
+    # rendered as an exact, never-dropped Pinned Fact. Default ON: fixes assistant guesses becoming
+    # "facts". False = old behaviour.
     ANCHOR_USER_ONLY_PINNING: bool = True
     ANCHOR_RENDER_MAX_CHARS: int = 3000  # size of the ledger shown next to the summary
     SUMMARY_VALIDATION_RETRIES: int = (
@@ -247,8 +252,10 @@ class SystemSettings(BaseSettings):
         40  # uncovered messages beyond this = the summary is stale
     )
     # Question-aware retrieval of older ORIGINAL messages of the same conversation (lexical, no new index).
-    # ON: llm-service renders `retrieved_history` ("Earlier Messages From This Conversation"). Deploy order is memory-service ->
-    # llm-service -> conversation-service: an older llm-service simply ignores the field (the search work is wasted, not harmful),
+    # ON: llm-service renders `retrieved_history` ("Earlier Messages From This Conversation").
+    # Deploy order is memory-service ->
+    # llm-service -> conversation-service: an older llm-service simply ignores the field (the search
+    # work is wasted, not harmful),
     # and a newer llm-service talking to an older memory-service receives it empty.
     HISTORY_SEARCH_ENABLED: bool = True
     # Inherited (ancestor) summaries: how many archived versions are searched for one valid at the branch point, and the
@@ -258,7 +265,8 @@ class SystemSettings(BaseSettings):
     ANCESTOR_BRIDGE_FETCH_LIMIT: int = 400
     # Core profile tier: who the user is (identity / role, category "personal") is offered with every request, within a
     # small budget, next to the stable preferences. Off = only question-matched facts and stable preferences.
-    # Facts injected into an answer get `last_used` stamped (best effort, in the background; a fact used within this many seconds is
+    # Facts injected into an answer get `last_used` stamped (best effort, in the background; a fact
+    # used within this many seconds is
     # not written again, which bounds the write rate).
     FACT_LAST_USED_ENABLED: bool = True
     FACT_LAST_USED_MIN_INTERVAL_SECONDS: int = 3600
@@ -275,11 +283,14 @@ class SystemSettings(BaseSettings):
     IDLE_COMPACTION_ENABLED: bool = True
     IDLE_COMPACTION_MINUTES: int = 30
     IDLE_COMPACTION_POLL_SECONDS: int = 60
-    # What a deleted conversation takes with it. Messages, summaries (and versions) and cache keys always go. With this on
-    # (default) the facts whose SOURCE conversation is the deleted one are retired too (kept as history, never retrieved). A fact
+    # What a deleted conversation takes with it. Messages, summaries (and versions) and cache keys
+    # always go. With this on
+    # (default) the facts whose SOURCE conversation is the deleted one are retired too (kept as
+    # history, never retrieved). A fact
     # that was corroborated in another conversation already points at that newer conversation, so it stays.
     DELETE_FACTS_WITH_CONVERSATION: bool = True
-    # Retry topics for events a consumer failed to handle (RetryScheduler republishes the original event here after a backoff).
+    # Retry topics for events a consumer failed to handle (RetryScheduler republishes the original
+    # event here after a backoff).
     KAFKA_BRANCH_SUMMARY_RETRY_TOPIC: str = "memory.branch_summary.retry"
     KAFKA_CONVERSATION_DELETE_RETRY_TOPIC: str = "memory.conversation_delete.retry"
     HISTORY_SEARCH_MAX_MESSAGES: int = 400
@@ -327,7 +338,8 @@ class SystemSettings(BaseSettings):
             or self.CONTEXT_MAX_UNSUMMARIZED_MESSAGES < self.SHORT_TERM_MESSAGE_LIMIT
         ):
             raise ValueError(
-                "CONTEXT_MIN_VERBATIM_MESSAGES must be >= 1 and CONTEXT_MAX_UNSUMMARIZED_MESSAGES >= SHORT_TERM_MESSAGE_LIMIT"
+                "CONTEXT_MIN_VERBATIM_MESSAGES must be >= 1 and "
+                "CONTEXT_MAX_UNSUMMARIZED_MESSAGES >= SHORT_TERM_MESSAGE_LIMIT"
             )
         if (
             not 0.0

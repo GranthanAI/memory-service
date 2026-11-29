@@ -1,8 +1,8 @@
-"""The branch-summary and conversation-delete consumers use the same retry -> FAILED (dead-letter) path as the ingestion worker.
+"""The branch-summary and conversation-delete consumers use the same retry -> FAILED (dead-letter)
+path as the ingestion worker.
 A lost delete is a privacy bug, so a failure is never dropped and an unrecordable failure is never committed past.
 """
 
-import asyncio
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock

@@ -1,5 +1,6 @@
 """Summary compaction: fitting the result to the token limit (refine -> deterministic fallback), periodic consolidation,
-idempotency and the signal back to the compaction scheduler. Storage and the model are in-memory fakes (no network, no LLM).
+idempotency and the signal back to the compaction scheduler. Storage and the model are in-memory
+fakes (no network, no LLM).
 """
 
 from types import SimpleNamespace
@@ -195,7 +196,8 @@ async def test_the_scheduler_is_reset_after_a_commit_and_after_a_no_op_so_pressu
 
 
 async def test_a_summary_far_behind_reads_deeper_once_so_old_messages_are_not_lost():
-    # 250 messages exist but the summary only covers the first 10: the first read (newest 200) starts after the watermark.
+    # 250 messages exist but the summary only covers the first 10: the first read (newest 200)
+    # starts after the watermark.
     messages = [msg(i) for i in range(1, 251)]
     service, cass, _, calls = make(messages, lambda r: f"covers {len(r.new_messages)}")
     cass.summaries["conv-1"] = {

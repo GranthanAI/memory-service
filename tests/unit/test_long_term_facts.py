@@ -1,5 +1,7 @@
-"""Phase 5: long-term facts - soft supersede with an LLM judgement, reconciliation, explicit-memory fast path, idle trigger,
-extraction from the consumed messages, regenerated answers, conversation deletes, retrieval (recency, core profile, query).
+"""Phase 5: long-term facts - soft supersede with an LLM judgement, reconciliation, explicit-memory
+fast path, idle trigger,
+extraction from the consumed messages, regenerated answers, conversation deletes, retrieval
+(recency, core profile, query).
 """
 
 import asyncio
@@ -21,7 +23,7 @@ from app.services.ranking_service import RankingService
 from app.services.retrieval_service import RetrievalService
 from app.workers.conversation_delete_worker import ConversationDeleteWorker
 from app.workers.fact_worker import build_extraction_notes
-from app.workers.idle_compaction_worker import IDLE_KEY, IdleCompactionWorker
+from app.workers.idle_compaction_worker import IdleCompactionWorker
 from app.workers.memory_update_worker import MemoryUpdateWorker
 from tests.support.fakes import FakeCassandra, ScriptedSummarizer, msg
 
@@ -65,7 +67,8 @@ class Facts:
         self.rows[(u, c, f)].update(status="SUPERSEDED", superseded_by=superseded_by)
 
     def delete_fact(self, *args):
-        """Cassandra's delete_fact(user, category, fact_id) and Milvus's delete_fact(user, fact_id) share this double."""
+        """Cassandra's delete_fact(user, category, fact_id) and Milvus's delete_fact(user, fact_id)
+        share this double."""
         if len(args) == 3:
             self.rows.pop(args, None)
         else:
@@ -817,7 +820,8 @@ def test_retrieval_query_adds_the_previous_user_message_only_to_short_follow_ups
     assert build_retrieval_query("", recent) == ""
 
 
-# ─── last_used ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+# ─── last_used ────────────────────────────────────────────────────────────────────────────────────
+# ───────────────────────
 
 
 def used_world(last_used=None, fail=False):

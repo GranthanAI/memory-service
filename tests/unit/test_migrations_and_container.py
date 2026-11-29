@@ -4,7 +4,7 @@ tests/unit/test_migrations_and_container.py
 Unit tests for Phase 21 Database Migration System and Phase 22 Dependency Injection Container.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -264,9 +264,9 @@ async def test_di_container_lifecycle():
 
     # Mock DB clients resolution
     with (
-        patch("app.core.container.get_session") as mock_cass,
-        patch("app.core.container.get_redis_client") as mock_redis,
-        patch("app.core.container.MilvusRepository") as mock_milvus,
+        patch("app.core.container.get_session"),
+        patch("app.core.container.get_redis_client"),
+        patch("app.core.container.MilvusRepository"),
     ):
 
         # Execute container bootstrap

@@ -1,10 +1,13 @@
 """Async gRPC client for billing-service `BillingInternal`, GetEntitlements ONLY (integration plan 4.5).
 
-memory-service reserves nothing (its model calls are cost-only, see usage_metering.py); it only reads the user's plan limits
-(`memory_facts`). Same rules as conversation-service's and file-service's clients: deadline 300 ms, a circuit breaker that opens
+memory-service reserves nothing (its model calls are cost-only, see usage_metering.py); it only
+reads the user's plan limits
+(`memory_facts`). Same rules as conversation-service's and file-service's clients: deadline 300 ms,
+a circuit breaker that opens
 after 5 consecutive failures or timeouts and goes half-open after 30 s, metadata `authorization: Bearer <token>`.
 
-NOTE: billing's gRPC is BILLING_GRPC_TARGET (127.0.0.1:50061). This service's own gRPC server is on MEMORY_CONTEXT_GRPC_PORT (50051).
+NOTE: billing's gRPC is BILLING_GRPC_TARGET (127.0.0.1:50061). This service's own gRPC server is on
+MEMORY_CONTEXT_GRPC_PORT (50051).
 """
 
 import logging

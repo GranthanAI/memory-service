@@ -5,9 +5,8 @@ Unit tests for Phase 8: Redis Repository Layer.
 Mocks the async Redis client to verify cache read/write behaviors and key formats.
 """
 
-import uuid
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 

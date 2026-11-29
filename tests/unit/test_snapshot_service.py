@@ -6,12 +6,11 @@ Mocks the Cassandra session and Redis repository to verify atomic logged batch c
 and cache invalidation hooks.
 """
 
-import uuid
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from cassandra.query import BatchStatement, BatchType
+from cassandra.query import BatchType
 
 from app.services.snapshot_service import SnapshotService
 

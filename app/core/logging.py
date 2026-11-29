@@ -1,7 +1,6 @@
 import json
 import logging
 import sys
-import time
 from contextvars import ContextVar
 from typing import Any, Dict, Optional
 

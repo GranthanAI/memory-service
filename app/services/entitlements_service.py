@@ -1,4 +1,5 @@
-"""Per-user entitlements (plan limits) cached in Redis (this service has Redis; same keys and fallback as conversation-service).
+"""Per-user entitlements (plan limits) cached in Redis (this service has Redis; same keys and
+fallback as conversation-service).
 
   ent:{user_id}         the last GetEntitlements answer, TTL ENTITLEMENTS_CACHE_SECONDS (60 s): shared by all replicas
   ent:stale:{user_id}   the same value kept ENTITLEMENTS_STALE_SECONDS (1 h): used only when billing is unreachable

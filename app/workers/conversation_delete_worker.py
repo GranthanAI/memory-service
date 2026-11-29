@@ -3,22 +3,27 @@ app/workers/conversation_delete_worker.py
 
 Consumes `conversation.deleted` (published by conversation-service when a conversation is deleted) and removes what
 memory-service holds for it: the durable message window, the summary and all archived summary versions, the snapshot and
-every cache key. With DELETE_FACTS_WITH_CONVERSATION (default on) the facts whose SOURCE conversation is the deleted one are
-retired as well (kept as history, vector removed, never retrieved again). A fact that was corroborated in another conversation
+every cache key. With DELETE_FACTS_WITH_CONVERSATION (default on) the facts whose SOURCE
+conversation is the deleted one are
+retired as well (kept as history, vector removed, never retrieved again). A fact that was
+corroborated in another conversation
 already points at that newer conversation (the corroboration rewrites the source), so it stays.
 
-A branch made from the deleted conversation loses the inherited SUMMARY of it (it still receives the parent's raw history from
+A branch made from the deleted conversation loses the inherited SUMMARY of it (it still receives
+the parent's raw history from
 conversation-service, which stops lineage at a deleted ancestor). Idempotent: running twice is harmless.
 
-A delete that fails is never dropped: it is recorded in retry_jobs (job type "conversation_delete"; RetryScheduler republishes the
-original event to the delete retry topic, which this worker also consumes), becomes a FAILED dead-letter record after the attempt
-limit, and if even that record cannot be written the offset is not committed and the consumer rewinds. A lost delete is a privacy bug.
+A delete that fails is never dropped: it is recorded in retry_jobs (job type "conversation_delete";
+RetryScheduler republishes the
+original event to the delete retry topic, which this worker also consumes), becomes a FAILED
+dead-letter record after the attempt
+limit, and if even that record cannot be written the offset is not committed and the consumer
+rewinds. A lost delete is a privacy bug.
 """
 
 import asyncio
 import json
 import logging
-import uuid
 from typing import Any, Dict
 
 from aiokafka import AIOKafkaConsumer
@@ -85,7 +90,8 @@ class ConversationDeleteWorker:
                     user_id, category
                 ):  # active facts only
                     if fact.get("conversation_id") == conversation_id:
-                        # Retire (history kept, superseded_by none), Cassandra first; then drop the vector so it is never retrieved.
+                        # Retire (history kept, superseded_by none), Cassandra first; then drop the
+                        # vector so it is never retrieved.
                         self.cassandra_repo.retire_fact(
                             user_id, category, fact["fact_id"], None
                         )
@@ -112,7 +118,8 @@ class ConversationDeleteWorker:
             return "error"
 
     async def handle_with_retry(self, tp, msg) -> bool:
-        """True = safe to commit past `msg`. False = the failure could not even be recorded; the consumer was rewound."""
+        """True = safe to commit past `msg`. False = the failure could not even be recorded; the
+        consumer was rewound."""
         try:
             await self.process(msg.value)
             return True

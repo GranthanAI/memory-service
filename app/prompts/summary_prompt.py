@@ -51,10 +51,12 @@ NEW MESSAGES (oldest first; all are new):
 {feedback_block}
 Write the UPDATED SUMMARY now."""
 
-# Used (a) when a summary came back over the token limit and (b) to consolidate a summary that is close to it, so repeated
+# Used (a) when a summary came back over the token limit and (b) to consolidate a summary that is
+# close to it, so repeated
 # incremental updates cannot only ever grow or drift. It rewrites an existing summary; it adds no new information.
 SUMMARY_CONSOLIDATE_SYSTEM_PROMPT = (
-    "You shorten and consolidate the rolling summary of a conversation. Return the rewritten summary and nothing else.\n\n"
+    "You shorten and consolidate the rolling summary of a conversation. Return the "
+    "rewritten summary and nothing else.\n\n"
     "Rules:\n"
     "- Keep the same headings and their order (most important first). Do not add anything that is not already in the "
     "summary.\n"

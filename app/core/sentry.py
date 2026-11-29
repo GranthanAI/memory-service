@@ -1,4 +1,5 @@
-"""Sentry error reporting. A no-op without SENTRY_DSN; personal data is stripped by app.core.redaction before anything is sent."""
+"""Sentry error reporting. A no-op without SENTRY_DSN; personal data is stripped by
+app.core.redaction before anything is sent."""
 
 import hashlib
 import json
@@ -43,7 +44,8 @@ def init_sentry(
 
 
 def init_sentry_from_settings(settings: Any) -> bool:
-    """Read SENTRY_DSN / SENTRY_ENVIRONMENT / SENTRY_RELEASE from the settings object (so .env works), falling back to ENVIRONMENT."""
+    """Read SENTRY_DSN / SENTRY_ENVIRONMENT / SENTRY_RELEASE from the settings object (so .env
+    works), falling back to ENVIRONMENT."""
     return init_sentry(
         getattr(settings, "SENTRY_DSN", "") or "",
         getattr(settings, "SENTRY_ENVIRONMENT", "")
@@ -58,7 +60,8 @@ _SEEN_MAX = 1000
 
 
 def capture_consumer_error(exc: BaseException, event_key: Any) -> bool:
-    """Report a consumer failure once per event. `event_key` identifies the event (topic, partition, offset); retries of the same
+    """Report a consumer failure once per event. `event_key` identifies the event (topic,
+    partition, offset); retries of the same
     event, and the final DLQ hand-off, share it, so only the first call reports. Returns True if it was reported.
     """
     if event_key in _seen:
@@ -87,7 +90,8 @@ def _stable(value: Any) -> Any:
 
 
 def payload_event_key(kind: str, payload: Any) -> tuple[str, str]:
-    """A key that stays the same across retries of one event: retry counters and timestamps are left out of the digest."""
+    """A key that stays the same across retries of one event: retry counters and timestamps are
+    left out of the digest."""
     try:
         digest = hashlib.sha1(
             json.dumps(_stable(payload), sort_keys=True, default=str).encode()

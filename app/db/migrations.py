@@ -192,8 +192,10 @@ class Migration7_SummaryVersions(Migration):
 
 class Migration8_FactLifecycle(Migration):
     """Migration 8: facts are retired, not deleted. `status` (NULL / 'ACTIVE' = active, 'SUPERSEDED'), `superseded_by`
-    (the fact that replaced it), `valid_to` (when it stopped being true), `last_confirmed` (last time the user said it again)
-    and `last_used` (last time it was injected into an answer). All nullable and additive: existing rows are active facts
+    (the fact that replaced it), `valid_to` (when it stopped being true), `last_confirmed` (last
+    time the user said it again)
+    and `last_used` (last time it was injected into an answer). All nullable and additive: existing
+    rows are active facts
     with unknown confirmation time. Re-running is safe."""
 
     version = 8
@@ -224,8 +226,10 @@ class Migration8_FactLifecycle(Migration):
 
 
 class Migration9_AnchorLedger(Migration):
-    """Migration 9: the anchor ledger. Facts that must survive summarization (identifiers, decisions with reasons, constraints,
-    open items, corrections), one row per anchor with the message it came from. New table only; nothing existing is touched.
+    """Migration 9: the anchor ledger. Facts that must survive summarization (identifiers,
+    decisions with reasons, constraints,
+    open items, corrections), one row per anchor with the message it came from. New table only;
+    nothing existing is touched.
     """
 
     version = 9

@@ -1,4 +1,5 @@
-"""G8: readiness never makes a paid model call. It uses Groq's free GET /models (cached) or the outcome of a real call."""
+"""G8: readiness never makes a paid model call. It uses Groq's free GET /models (cached) or the
+outcome of a real call."""
 
 import time
 

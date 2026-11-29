@@ -10,7 +10,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.core.config import settings
 from app.services.ranking_service import RankingService
 
 

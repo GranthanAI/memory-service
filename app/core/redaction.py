@@ -1,8 +1,11 @@
 """Strip personal data and secrets from anything that leaves the process for Sentry.
 
-Pure Python, no imports from the rest of the service. Redacts by key name (anything named like a key, token, secret, password,
-credential, otp or code; Authorization and cookie headers; message, document and request-body content; e-mail addresses; share and
-invite tokens; Razorpay ids) and by value shape (JWTs, Bearer tokens, e-mail addresses, Razorpay ids, API keys), so a secret inside
+Pure Python, no imports from the rest of the service. Redacts by key name (anything named like a
+key, token, secret, password,
+credential, otp or code; Authorization and cookie headers; message, document and request-body
+content; e-mail addresses; share and
+invite tokens; Razorpay ids) and by value shape (JWTs, Bearer tokens, e-mail addresses, Razorpay
+ids, API keys), so a secret inside
 an exception string is masked as well.
 """
 
@@ -30,7 +33,8 @@ _SUBSTRING_KEYS = (
     "share",
     "signature",
 )
-# Whole words (a key is split on _ - . space and camelCase first): "otp" must not match "footprint", "text" not "contexts".
+# Whole words (a key is split on _ - . space and camelCase first): "otp" must not match "footprint",
+# "text" not "contexts".
 _WORD_KEYS = frozenset(
     {
         "otp",

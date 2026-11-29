@@ -11,8 +11,10 @@ branch_message_id) and makes sure the parent has a summary that a child can inhe
     from a newer summary; counted in `memory_branch_summary_total{outcome="unavailable"}`. The child still gets the
     parent's raw messages from conversation-service, and the context builder bridges from the best older version.
 
-A failure is never dropped silently: it is recorded in retry_jobs (job type "branch_summary"; RetryScheduler republishes the
-original event to the branch-summary retry topic, which this worker also consumes) and becomes a FAILED dead-letter record after
+A failure is never dropped silently: it is recorded in retry_jobs (job type "branch_summary";
+RetryScheduler republishes the
+original event to the branch-summary retry topic, which this worker also consumes) and becomes a
+FAILED dead-letter record after
 the attempt limit. If even that record cannot be written the offset is not committed and the consumer rewinds.
 """
 
@@ -21,7 +23,7 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from aiokafka import AIOKafkaConsumer
 

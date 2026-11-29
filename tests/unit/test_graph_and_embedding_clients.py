@@ -5,7 +5,6 @@ Unit tests for Phase 23 Graph Service Client and Phase 24 Embedding Client Abstr
 Verifies connection pooling, transient HTTP retries, circuit breakers, and mock/grpc adapters.
 """
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -21,7 +20,8 @@ from app.core.exceptions import CircuitBreakerOpenException
 
 
 def failing_response():
-    """A 500 response that behaves like httpx's: raise_for_status() raises HTTPStatusError. A bare MagicMock does not raise,
+    """A 500 response that behaves like httpx's: raise_for_status() raises HTTPStatusError. A bare
+    MagicMock does not raise,
     and the client's retry / circuit-breaker logic keys off that exception."""
     resp = MagicMock()
     resp.status_code = 500
@@ -188,8 +188,10 @@ async def test_grpc_embedding_client_circuit_breaker():
 
 
 def infrastructure_stubs() -> dict:
-    """These tests are about WHICH embedding client the container wires. init_resources() also starts a gRPC server, a Kafka
-    producer and every background worker (Kafka consumers); with a mocked `settings` those cannot start (the gRPC port is a
+    """These tests are about WHICH embedding client the container wires. init_resources() also
+    starts a gRPC server, a Kafka
+    producer and every background worker (Kafka consumers); with a mocked `settings` those cannot
+    start (the gRPC port is a
     MagicMock), so they are replaced by stubs with awaitable start()/stop()."""
 
     def stub_class():

@@ -96,7 +96,8 @@ class SummaryWorker:
                             logger.info(
                                 f"Processing summary request for conversation: {conversation_id}"
                             )
-                            # One metered job per request: a bounded (branch) summary, a compaction (pressure / idle / stale read) or a plain summary.
+                            # One metered job per request: a bounded (branch) summary, a compaction
+                            # (pressure / idle / stale read) or a plain summary.
                             feature = (
                                 "memory.branch_summary"
                                 if payload.get("upto_message_id")
@@ -119,7 +120,7 @@ class SummaryWorker:
                                 payload.get("request_message_id"),
                             ):
                                 # 1. Transition snapshot to SUMMARIZING
-                                snapshot = await self.memory_service.transition_state(
+                                await self.memory_service.transition_state(
                                     conversation_id, MemoryState.SUMMARIZING
                                 )
 

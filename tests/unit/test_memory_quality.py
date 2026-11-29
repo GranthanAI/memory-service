@@ -6,7 +6,6 @@ import math
 import re
 import uuid
 from collections import Counter
-from datetime import datetime, timezone
 from unittest.mock import AsyncMock
 
 import pytest

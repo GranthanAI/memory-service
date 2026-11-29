@@ -24,7 +24,8 @@ from app.lifespan import lifespan
 setup_logging(
     debug_mode=False
 )  # INFO to stdout (JSON): without it the root logger stays at WARNING and every INFO line is lost
-# The API and every worker/consumer (outbox, memory-update, summary, fact, embedding, retry scheduler, billing events, deletes) run in
+# The API and every worker/consumer (outbox, memory-update, summary, fact, embedding, retry
+# scheduler, billing events, deletes) run in
 # this one process, so this single call covers all of them.
 init_sentry_from_settings(settings)
 

@@ -8,8 +8,7 @@ Polls embedding requests from Kafka, generates fact embeddings, and merges them 
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
-from typing import List, Tuple
+from typing import Tuple
 
 from aiokafka import AIOKafkaConsumer
 
@@ -133,7 +132,8 @@ class EmbeddingWorker:
 
                             # Merge facts with merge policy
                             if incoming_facts:
-                                # merge_user_facts may ask the model to judge how a new fact relates to existing ones (a paid call)
+                                # merge_user_facts may ask the model to judge how a new fact relates
+                                # to existing ones (a paid call)
                                 async with metered_job(
                                     "memory.facts",
                                     f"memory.facts.merge:{tp.topic}:{tp.partition}:{msg.offset}",

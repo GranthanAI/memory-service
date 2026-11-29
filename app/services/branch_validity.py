@@ -1,6 +1,7 @@
 """Is a summary / a message provably at or before a branch point?
 
-Kept in its own module (no service imports) so both the summary job (bounding a summary at a branch) and the context builder
+Kept in its own module (no service imports) so both the summary job (bounding a summary at a
+branch) and the context builder
 (choosing which ancestor summary version a child may see) use the same rule.
 """
 

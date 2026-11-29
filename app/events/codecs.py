@@ -1,4 +1,5 @@
-"""Kafka compression codecs. Other services (billing, auth, ...) may publish gzip, snappy, lz4 or zstd batches; aiokafka needs
+"""Kafka compression codecs. Other services (billing, auth, ...) may publish gzip, snappy, lz4 or
+zstd batches; aiokafka needs
 the `cramjam` package for the last three. Without it a consumer that meets such a batch raises on every poll and never
 advances. Checked once at startup so the problem shows up at deploy time, not as a stuck consumer later.
 """

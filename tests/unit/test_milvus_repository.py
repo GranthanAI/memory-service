@@ -32,7 +32,7 @@ def test_milvus_repository_initialization_existing_collection(mock_milvus):
     mock_utility, mock_collection_class, mock_collection = mock_milvus
     mock_utility.has_collection.return_value = True
 
-    repo = MilvusRepository(collection_name="test_collection")
+    MilvusRepository(collection_name="test_collection")
 
     mock_utility.has_collection.assert_called_once_with("test_collection")
     mock_collection_class.assert_called_once_with("test_collection")
@@ -44,7 +44,7 @@ def test_milvus_repository_initialization_new_collection(mock_milvus):
     mock_utility, mock_collection_class, mock_collection = mock_milvus
     mock_utility.has_collection.return_value = False
 
-    repo = MilvusRepository(collection_name="new_collection")
+    MilvusRepository(collection_name="new_collection")
 
     mock_utility.has_collection.assert_called_once_with("new_collection")
     mock_collection_class.assert_called_once()

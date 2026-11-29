@@ -8,7 +8,6 @@ health watcher channel replacements, and circuit breaker trip/recovery flows.
 
 import asyncio
 import socket
-import time
 from unittest.mock import patch
 
 import grpc

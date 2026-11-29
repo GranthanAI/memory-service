@@ -1,4 +1,5 @@
-"""In-memory doubles for the REAL memory stack (RedisRepository -> MemoryRepository -> RetrievalService -> ContextBuilder,
+"""In-memory doubles for the REAL memory stack (RedisRepository -> MemoryRepository ->
+RetrievalService -> ContextBuilder,
 SummaryService, EventDispatcher). They reproduce the storage semantics that matter for ordering and watermarks:
 
   * Redis recent window: LPUSH + LTRIM, so index 0 is the NEWEST message.
@@ -8,7 +9,6 @@ SummaryService, EventDispatcher). They reproduce the storage semantics that matt
 No network, no LLM provider: the summarizer is a scripted fake.
 """
 
-import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 

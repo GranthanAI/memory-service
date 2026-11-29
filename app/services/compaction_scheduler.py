@@ -1,7 +1,8 @@
 """
 app/services/compaction_scheduler.py
 
-WHEN the conversation summary (compaction) is requested. The summary itself is still produced by SummaryService through the
+WHEN the conversation summary (compaction) is requested. The summary itself is still produced by
+SummaryService through the
 existing outbox -> Kafka -> SummaryWorker path; this only decides that a request is due, and never creates a second one
 while one is in flight.
 
@@ -9,11 +10,13 @@ Triggers (any one):
   count     SUMMARY_THRESHOLD messages (the original rule: message_count % threshold == 0), kept as the safety net.
   pressure  at least COMPACTION_MIN_NEW_MESSAGES messages since the last summary AND they carry at least
             COMPACTION_TRIGGER_TOKENS tokens. Twenty long messages (code, logs) fill a context window long before
-            "20 messages" says so; a few short ones never trigger it. Pressure is accounted per message in Redis (O(1) at
+            "20 messages" says so; a few short ones never trigger it. Pressure is accounted per
+            message in Redis (O(1) at
             ingest, no history scan); if Redis loses the counters the count rule still fires.
   stale     the context builder found many messages not yet covered by the summary (summary lagging or a request lost).
 
-Duplicates are harmless by design (a summary run with nothing new after the watermark commits nothing), but the in-flight
+Duplicates are harmless by design (a summary run with nothing new after the watermark commits
+nothing), but the in-flight
 guard keeps them from being created at all.
 """
 

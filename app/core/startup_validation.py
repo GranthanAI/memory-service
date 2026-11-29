@@ -6,7 +6,6 @@ Performs verification checks across all database, messaging, and client endpoint
 at application start to ensure a fully operational environment.
 """
 
-import asyncio
 import logging
 from typing import Set
 
@@ -88,7 +87,6 @@ async def validate_startup_dependencies(container: Container) -> None:
         settings.KAFKA_DLQ_TOPIC,
     }
 
-    kafka_ok = False
     try:
         logger.info("Verifying Kafka topic existences...")
         temp_consumer = AIOKafkaConsumer(
@@ -104,7 +102,6 @@ async def validate_startup_dependencies(container: Container) -> None:
                     f"Missing required Kafka topics: {list(missing_topics)}"
                 )
             logger.info("✓ Kafka expected topics exist.")
-            kafka_ok = True
         finally:
             await temp_consumer.stop()
     except Exception as e:
@@ -112,7 +109,6 @@ async def validate_startup_dependencies(container: Container) -> None:
         errors.append(f"Kafka: {e}")
 
     # ── 5. Graph Service Endpoint Validation ───────────────────────────────
-    graph_healthy = False
     try:
         logger.info(
             f"Verifying Graph Service reachability at {settings.GRAPH_SERVICE_URL}..."
@@ -122,7 +118,6 @@ async def validate_startup_dependencies(container: Container) -> None:
             if response.status_code >= 400:
                 response = await client.get(settings.GRAPH_SERVICE_URL)
             logger.info("✓ Graph Service endpoint reachable.")
-            graph_healthy = True
     except Exception as e:
         msg = f"Graph Service endpoint is unreachable: {e}"
         if settings.STRICT_STARTUP_VALIDATION:
@@ -133,7 +128,6 @@ async def validate_startup_dependencies(container: Container) -> None:
 
     # ── 7. Internal LLM Manager Validation ─────────────────────────────────
     if container.llm_manager:
-        llm_engine_healthy = False
         try:
             logger.info(
                 f"Verifying internal LLM provider ({settings.LLM_PROVIDER}) health check..."
@@ -143,7 +137,6 @@ async def validate_startup_dependencies(container: Container) -> None:
             if not healthy:
                 raise RuntimeError("Internal LLM provider health check returned False")
             logger.info("✓ Internal LLM provider is healthy.")
-            llm_engine_healthy = True
         except Exception as e:
             msg = f"Internal LLM provider health check FAILED: {e}"
             if settings.STRICT_STARTUP_VALIDATION:

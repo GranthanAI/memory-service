@@ -6,12 +6,10 @@ Verifies the database interactions (Cassandra, Redis) and cache eviction logic
 along with LLMService wiring.
 """
 
-import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.core.config import settings
 from app.db.cassandra import get_session
 from app.db.redis import get_redis_client
 from app.managers.llm_manager import LLMManager
@@ -21,7 +19,6 @@ from app.repositories.cassandra_repository import CassandraRepository
 from app.repositories.memory_repository import MemoryRepository
 from app.repositories.redis_repository import RedisRepository
 from app.services.llm_service import LLMService as InternalLLMService
-from app.services.snapshot_service import SnapshotService
 from app.services.summary_service import SummaryService
 
 

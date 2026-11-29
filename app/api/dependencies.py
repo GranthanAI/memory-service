@@ -10,7 +10,6 @@ with dependency_overrides.
 """
 
 import logging
-from typing import AsyncGenerator
 
 from fastapi import Request
 

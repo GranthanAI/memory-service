@@ -1,5 +1,7 @@
-"""When a summary (compaction) is requested: the original every-N-messages rule is kept, and context PRESSURE (long messages)
-triggers it earlier; small conversations do not; duplicates are not created. Redis, Cassandra and the clock are in-memory.
+"""When a summary (compaction) is requested: the original every-N-messages rule is kept, and
+context PRESSURE (long messages)
+triggers it earlier; small conversations do not; duplicates are not created. Redis, Cassandra and
+the clock are in-memory.
 """
 
 from unittest.mock import AsyncMock, MagicMock

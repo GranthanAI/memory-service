@@ -107,7 +107,8 @@ class CassandraRepository:
 
         # Anchor ledger (Migration9). Upserts are idempotent by (conversation_id, anchor_id).
         self._upsert_anchor = self.session.prepare("""
-            INSERT INTO conversation_anchors (conversation_id, anchor_id, kind, anchor_text, source_message_id, status, created_at)
+            INSERT INTO conversation_anchors (conversation_id, anchor_id, kind, anchor_text,
+                source_message_id, status, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?)
         """)
         self._list_anchors = self.session.prepare("""
@@ -520,7 +521,8 @@ class CassandraRepository:
         conversation_id: Optional[str] = None,
     ) -> None:
         """The user said this again (in `conversation_id`): recency counts from here, and the fact's source becomes that
-        conversation, so deleting the conversation it was first learned in does not take a fact the user has since restated.
+        conversation, so deleting the conversation it was first learned in does not take a fact the
+        user has since restated.
         """
         if conversation_id is None:
             existing = self.get_fact(user_id, category, fact_id) or {}

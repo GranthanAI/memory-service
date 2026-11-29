@@ -39,7 +39,6 @@ def get_redis_client() -> aioredis.Redis:
     """
     Creates an async Redis client from the global connection pool.
     """
-    global redis_pool
     if redis_pool is None:
         raise RuntimeError(
             "Redis connection pool is not initialized. Call init_redis_pool() first."

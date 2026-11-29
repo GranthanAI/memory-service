@@ -1,18 +1,21 @@
 """app/workers/billing_events_worker.py
 
 Consumes the two topics other services publish about a USER (integration plan 4.3):
-  entitlements.changed (billing)  -> drop the user's cached entitlements (both Redis keys), so a plan change is seen at once
+  entitlements.changed (billing)  -> drop the user's cached entitlements (both Redis keys), so a
+  plan change is seen at once
   user.deleted         (auth)     -> drop them too, then delete the user's memory data (UserDeletionService)
 
-Deduplicated through processed_events on the event's event_id (at-least-once delivery): a redelivered event does nothing. The offset
-is committed only after the handler succeeded; a failed handler leaves the message uncommitted and the consumer rewinds to it, so a
-deletion is never dropped (a lost user.deleted is a privacy bug), while a poison message that cannot even be parsed is skipped.
+Deduplicated through processed_events on the event's event_id (at-least-once delivery): a
+redelivered event does nothing. The offset
+is committed only after the handler succeeded; a failed handler leaves the message uncommitted and
+the consumer rewinds to it, so a
+deletion is never dropped (a lost user.deleted is a privacy bug), while a poison message that
+cannot even be parsed is skipped.
 """
 
 import asyncio
 import json
 import logging
-from typing import Optional
 
 from aiokafka import AIOKafkaConsumer
 
@@ -40,7 +43,8 @@ class BillingEventsWorker:
         self._task = None
 
     async def handle(self, topic: str, payload: dict) -> str:
-        """One decoded event. Returns what happened (for tests and logs); raises when the effect failed (nothing recorded)."""
+        """One decoded event. Returns what happened (for tests and logs); raises when the effect
+        failed (nothing recorded)."""
         event_id, user_id = str(payload.get("event_id") or ""), str(
             payload.get("user_id") or ""
         )

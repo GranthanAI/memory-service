@@ -85,7 +85,8 @@ class GRPCEmbeddingClient(EmbeddingClient):
                     self._state = "HALF_OPEN"
                     self._successes_in_half_open = 0
                     logger.info(
-                        "GRPCEmbeddingClient circuit breaker recovery timeout expired. Transitioned to HALF_OPEN probe state."
+                        "GRPCEmbeddingClient circuit breaker recovery timeout "
+                        "expired. Transitioned to HALF_OPEN probe state."
                     )
                 else:
                     logger.warning(
@@ -132,7 +133,8 @@ class GRPCEmbeddingClient(EmbeddingClient):
                 if self._state == "HALF_OPEN":
                     self._state = "OPEN"
                     logger.critical(
-                        f"GRPCEmbeddingClient circuit breaker probe call FAILED in HALF_OPEN. Tripping back to OPEN. Error: {e}"
+                        f"GRPCEmbeddingClient circuit breaker probe call FAILED in "
+                        f"HALF_OPEN. Tripping back to OPEN. Error: {e}"
                     )
                 elif (
                     self._state == "CLOSED"
@@ -140,7 +142,8 @@ class GRPCEmbeddingClient(EmbeddingClient):
                 ):
                     self._state = "OPEN"
                     logger.critical(
-                        f"GRPCEmbeddingClient circuit breaker tripped to OPEN after {self._failures} consecutive failures. Error: {e}"
+                        f"GRPCEmbeddingClient circuit breaker tripped to OPEN after "
+                        f"{self._failures} consecutive failures. Error: {e}"
                     )
 
             raise e

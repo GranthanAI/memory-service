@@ -7,8 +7,6 @@ and error-recovery retry/DLQ scheduling against live Cassandra and Redis instanc
 """
 
 import asyncio
-import time
-import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest

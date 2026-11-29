@@ -232,7 +232,8 @@ class Container:
         )
         asyncio.create_task(self.outbox_worker.start())
 
-        # Re-dispatches the retry_jobs rows (failed jobs AND Groq-busy deferrals) once their next_retry is due. Without it those
+        # Re-dispatches the retry_jobs rows (failed jobs AND Groq-busy deferrals) once their
+        # next_retry is due. Without it those
         # rows are written and never run.
         from app.events.retry_scheduler import RetryScheduler
 
@@ -284,7 +285,8 @@ class Container:
         )
         await self.embedding_worker.start()
 
-        # entitlements.changed (billing) and user.deleted (auth): drop the cached plan limits; user.deleted also deletes the
+        # entitlements.changed (billing) and user.deleted (auth): drop the cached plan limits;
+        # user.deleted also deletes the
         # user's memory data.
         from app.services.user_deletion import UserDeletionService
 

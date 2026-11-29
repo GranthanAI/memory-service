@@ -74,7 +74,8 @@ class RetrievalService:
     async def get_or_hydrate_summary_record(
         self, conversation_id: str
     ) -> Optional[Dict[str, Any]]:
-        """Summary text, version and watermark as one object from one source (see MemoryRepository.get_summary_record)."""
+        """Summary text, version and watermark as one object from one source (see
+        MemoryRepository.get_summary_record)."""
         try:
             return await self.memory_repo.get_summary_record(conversation_id)
         except Exception as e:
@@ -151,8 +152,10 @@ class RetrievalService:
     def _enrich_and_filter_active(
         self, user_id: str, hits: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
-        """Adds last_confirmed / last_used from Cassandra (the source of truth) and drops any hit whose fact is no longer
-        ACTIVE there (a retired fact whose vector delete was lost must never be shown). Without Cassandra access the hits
+        """Adds last_confirmed / last_used from Cassandra (the source of truth) and drops any hit
+        whose fact is no longer
+        ACTIVE there (a retired fact whose vector delete was lost must never be shown). Without
+        Cassandra access the hits
         are returned unchanged."""
         cassandra = getattr(self.memory_repo, "cassandra_repo", None)
         if cassandra is None or not hasattr(cassandra, "get_fact"):
@@ -187,7 +190,8 @@ class RetrievalService:
 
     def _schedule_last_used(self, user_id: str, facts: List[Dict[str, Any]]) -> None:
         """Stamps `last_used` on the facts that were just chosen for an answer. Best effort and OFF the request path: a
-        background task runs the (blocking) Cassandra writes in a worker thread, so the answer never waits for them and a failure
+        background task runs the (blocking) Cassandra writes in a worker thread, so the answer
+        never waits for them and a failure
         only costs a stale timestamp. A fact used recently is skipped, which also bounds the write rate.
         """
         cassandra = getattr(self.memory_repo, "cassandra_repo", None)

@@ -7,7 +7,6 @@ conversation summaries, ancestor lineages, and scored long-term facts concurrent
 
 import asyncio
 import logging
-import uuid
 from typing import Any, Dict, List, Optional
 
 from app.clients.graph_client import GraphClient
@@ -308,7 +307,8 @@ class ContextBuilder:
                     },
                 }
 
-        # Recent turns: chronological, without what the summary already covers, with no hole before the unsummarised part.
+        # Recent turns: chronological, without what the summary already covers, with no hole before
+        # the unsummarised part.
         summary_meta = summary_meta if summary else {}
         messages, window_info = await self._assemble_messages(
             user_id=resolved_user_id or user_id,
@@ -388,8 +388,10 @@ class ContextBuilder:
     ):
         """Returns (messages oldest-first, info).
 
-        The stores keep the sliding window NEWEST first; consumers read history oldest-first, so it is ordered here, once.
-        With a summary, messages it already covers are not sent again (the summary represents them) except a short verbatim
+        The stores keep the sliding window NEWEST first; consumers read history oldest-first, so it
+        is ordered here, once.
+        With a summary, messages it already covers are not sent again (the summary represents them)
+        except a short verbatim
         tail for continuity. Messages after the watermark are always included; if the window starts after the watermark,
         the gap is read back from the durable rows, so nothing falls between the summary and the window.
         """

@@ -30,8 +30,10 @@ from app.main import app
 
 @contextmanager
 def api_client():
-    """A TestClient WITHOUT running the app lifespan. Entering `with TestClient(app)` runs startup, which connects to real
-    Cassandra / Redis / Milvus / Kafka and starts every background worker: slow (about a minute per test), dependent on live
+    """A TestClient WITHOUT running the app lifespan. Entering `with TestClient(app)` runs startup,
+    which connects to real
+    Cassandra / Redis / Milvus / Kafka and starts every background worker: slow (about a minute per
+    test), dependent on live
     infrastructure, and not what these dependency-override tests are about."""
     yield TestClient(app, raise_server_exceptions=False)
 
@@ -63,7 +65,8 @@ def make_mock_redis_client(ping_ok: bool = True, fail: bool = False):
 
 def make_mock_llm_service(healthy: bool = True):
     service = MagicMock()
-    # LLMService exposes its manager as `llm_manager` (the readiness probe awaits llm_service.llm_manager.check_health()).
+    # LLMService exposes its manager as `llm_manager` (the readiness probe awaits
+    # llm_service.llm_manager.check_health()).
     service.llm_manager = MagicMock()
     service.llm_manager.check_health = AsyncMock(return_value=healthy)
     service.manager = service.llm_manager  # old name, kept for tests that still use it
@@ -322,7 +325,8 @@ class TestMemoryContextEndpoint:
         assert response.status_code == 200
 
     def test_context_missing_required_fields(self):
-        # the builder dependency needs the app container (created by the lifespan, which these tests do not run): override it
+        # the builder dependency needs the app container (created by the lifespan, which these tests
+        # do not run): override it
         app.dependency_overrides[get_context_builder] = (
             lambda: make_mock_context_builder()
         )

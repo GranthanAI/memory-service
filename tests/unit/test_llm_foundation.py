@@ -7,23 +7,22 @@ and circuit breaker retry logic in LLMManager.
 """
 
 import asyncio
-import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.clients.groq_client import GroqClient
 from app.core.config import settings
 from app.core.exceptions import CircuitBreakerOpenException
 from app.factories.llm_factory import LLMFactory
 from app.managers.llm_manager import LLMManager
-from app.providers.groq_provider import GroqProvider
 from app.providers.mock_provider import MockLLMProvider
 
 
 def test_system_settings_llm_loading(monkeypatch):
-    """Asserts that all LLM configurations load with their code defaults. Built without .env or LLM_* environment variables:
-    the checked values are the DEFAULTS, not whatever the developer's local .env selects (it may choose another provider).
+    """Asserts that all LLM configurations load with their code defaults. Built without .env or
+    LLM_* environment variables:
+    the checked values are the DEFAULTS, not whatever the developer's local .env selects (it may
+    choose another provider).
     """
     for name in (
         "LLM_PROVIDER",
@@ -149,7 +148,7 @@ async def test_llm_manager_circuit_breaker_trips_to_open():
         patch.object(settings, "LLM_TIMEOUT_SECONDS", 5.0),
         patch.object(settings, "LLM_TEMPERATURE", 0.2),
         patch.object(settings, "LLM_MAX_TOKENS", 1024),
-        patch("asyncio.sleep") as mock_sleep,
+        patch("asyncio.sleep"),
     ):
 
         # First failure

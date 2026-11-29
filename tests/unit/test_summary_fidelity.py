@@ -1,8 +1,8 @@
-"""Phase 6: summary fidelity - anchor ledger, validation of every new summary (retry once, then keep the old summary and the
+"""Phase 6: summary fidelity - anchor ledger, validation of every new summary (retry once, then
+keep the old summary and the
 watermark), per-section trimming, rendering. Offline: a scripted summarizer stands in for the model.
 """
 
-import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -24,7 +24,8 @@ def counter_value(outcome: str) -> float:
     return COMPACTION_RESULTS.labels(outcome=outcome)._value.get()
 
 
-# ─── deterministic extraction ────────────────────────────────────────────────────────────────────────────────────────────
+# ─── deterministic extraction
+# ────────────────────────────────────────────────────────────────────────────────────────────
 
 
 def test_identifiers_are_pinned_exactly_with_their_source_message():
@@ -35,7 +36,8 @@ def test_identifiers_are_pinned_exactly_with_their_source_message():
         },
         {
             "message_id": "m2",
-            "content": "The budget is $4,500 and the ticket is JIRA-1234; commit 9fceb02d0ae598e95dc970b74767f19372d61af8",
+            "content": "The budget is $4,500 and the ticket is JIRA-1234; commit "
+            "9fceb02d0ae598e95dc970b74767f19372d61af8",
         },
         {
             "message_id": "m3",
@@ -129,7 +131,8 @@ def test_render_order_puts_open_items_first_hides_closed_ones_and_never_drops_ju
     assert kinds.count("identifier") < 50  # identifiers give way to the size cap
 
 
-# ─── validation ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+# ─── validation ───────────────────────────────────────────────────────────────────────────────────
+# ───────────────────────
 
 
 def check(new_summary, previous="", messages="", prior=(), merged=()):
@@ -194,7 +197,8 @@ def test_a_pinned_fact_missing_from_both_the_summary_and_the_ledger_is_reported_
     ).ok
 
 
-# ─── the summary job ─────────────────────────────────────────────────────────────────────────────────────────────────────
+# ─── the summary job ──────────────────────────────────────────────────────────────────────────────
+# ───────────────────────
 
 
 def world(reply, messages=None, extractor=None):
@@ -403,7 +407,8 @@ async def test_a_summary_written_before_the_ledger_existed_is_bootstrapped_not_r
     }  # moved into the ledger
 
 
-# ─── per-section trimming ────────────────────────────────────────────────────────────────────────────────────────────────
+# ─── per-section trimming
+# ────────────────────────────────────────────────────────────────────────────────────────────────
 
 
 def test_fallback_trim_cuts_every_section_to_its_own_budget_instead_of_the_tail(
@@ -444,8 +449,8 @@ def test_fallback_trim_cuts_every_section_to_its_own_budget_instead_of_the_tail(
         ), heading  # a tail cut would have removed KEY FACTS and TIMELINE entirely
     lines = trimmed.split("\n")
     assert all(
-        l.startswith("- ") and l.rstrip().endswith("room") or not l.startswith("- ")
-        for l in lines
+        ln.startswith("- ") and ln.rstrip().endswith("room") or not ln.startswith("- ")
+        for ln in lines
     )  # whole bullets only
     assert trimmed.index("CONSTRAINTS") < trimmed.index("KEY FACTS")
 
@@ -458,7 +463,8 @@ def test_text_without_the_expected_headings_still_falls_back_to_the_token_cut(
     assert service.counter.count(service._trim("word " * 2000)) <= 200
 
 
-# ─── rendering / transport ───────────────────────────────────────────────────────────────────────────────────────────────
+# ─── rendering / transport
+# ───────────────────────────────────────────────────────────────────────────────────────────────
 
 
 def test_anchors_travel_in_the_grpc_response_and_are_never_dropped_by_the_token_budget():

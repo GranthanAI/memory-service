@@ -2,7 +2,7 @@
 
 import pytest
 
-from evaluation.run import format_report, main
+from evaluation.run import main
 from evaluation.runner import run_all, run_supersede
 from evaluation.scenarios import build_conversation
 

@@ -31,7 +31,8 @@ EXTRACTION_MAX_MESSAGES = 60
 
 
 def build_extraction_notes(summary_text: str, messages: list) -> str:
-    """Extraction input: the exact messages first (the evidence), the conversation summary after them as context only."""
+    """Extraction input: the exact messages first (the evidence), the conversation summary after
+    them as context only."""
     lines = [
         f"- {m.get('role')}: {str(m.get('content') or '').strip()[:EXTRACTION_MESSAGE_CHARS]}"
         for m in messages[-EXTRACTION_MAX_MESSAGES:]
@@ -153,8 +154,10 @@ class FactWorker:
                                 conversation_id,
                                 payload.get("request_message_id"),
                             ):
-                                # Explicit-memory / idle jobs are side-channel: they run next to the snapshot state machine,
-                                # not through it (the snapshot is usually ACTIVE, which has no edge to EXTRACTING_FACTS).
+                                # Explicit-memory / idle jobs are side-channel: they run next to the
+                                # snapshot state machine,
+                                # not through it (the snapshot is usually ACTIVE, which has no edge
+                                # to EXTRACTING_FACTS).
                                 reason = payload.get("reason")
                                 side_channel = reason in SIDE_CHANNEL_REASONS
                                 message_ids = [
@@ -179,7 +182,7 @@ class FactWorker:
                                 )
 
                                 chronological_messages = list(reversed(recent_messages))
-                                messages_payload = [
+                                messages_payload = [  # noqa: F841 - dead value, kept as is
                                     {
                                         "message_id": m["message_id"],
                                         "role": m["role"],

@@ -7,7 +7,7 @@ Verifies Cassandra Logged Batch atomicity and post-commit cache invalidation on 
 
 import asyncio
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import pytest
 

@@ -4,7 +4,8 @@ app/services/history_search.py
 Question-aware retrieval of OLDER ORIGINAL MESSAGES of the same conversation.
 
 A summary is lossy by design. When the current question needs something that happened earlier and may not be in it (an
-exact wording, an old decision's reason, a specific error text, an identifier), the original message is recovered from the
+exact wording, an old decision's reason, a specific error text, an identifier), the original
+message is recovered from the
 durable `conversation_recent_messages` rows, which this service keeps for every message of the conversation.
 
 No new index or service: a bounded single-partition read (HISTORY_SEARCH_MAX_MESSAGES newest rows) is scored lexically.
@@ -35,15 +36,18 @@ from app.utils.token_counter import TokenCounter
 
 STOPWORDS = frozenset("""
 a about above after again all also am an and any are as at be because been before being below between both but by can
-could did do does doing down during each few for from further had has have having he her here hers him his how i if in into
+could did do does doing down during each few for from further had has have having he her here hers
+him his how i if in into
 is it its just me more most my no nor not now of off on once only or other our out over own same she should so some such
 than that the their them then there these they this those through to too under until up very was we were what when where
 which while who whom why will with would you your yours please tell give show make let get use using need want like
 """.split())
 RECALL_CUES = re.compile(
     r"\b(earlier|before|previously|previous|last time|originally|at the start|at the beginning|back when|"
-    r"we (?:decided|agreed|discussed|said|talked)|you (?:said|told|mentioned|suggested|wrote)|i (?:said|told|mentioned|wrote)|"
-    r"remind me|recall|remember|exact(?:ly)?|verbatim|word for word|the error|stack ?trace|that (?:message|error|code|name))\b",
+    r"we (?:decided|agreed|discussed|said|talked)|you "
+    r"(?:said|told|mentioned|suggested|wrote)|i (?:said|told|mentioned|wrote)|"
+    r"remind me|recall|remember|exact(?:ly)?|verbatim|word for word|the error|stack "
+    r"?trace|that (?:message|error|code|name))\b",
     re.IGNORECASE,
 )
 _WORD = re.compile(r"\w[\w.\-/:]*\w|\w", re.UNICODE)

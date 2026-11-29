@@ -4,7 +4,6 @@ retries/idempotency and output validation. Cassandra and the model are in-memory
 
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
 import pytest
 

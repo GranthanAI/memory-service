@@ -29,7 +29,7 @@ import json
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import Optional
 
 from aiokafka import AIOKafkaConsumer
 
@@ -92,10 +92,13 @@ def turn_identity(payload: dict) -> dict:
     }
 
 
-# Ingestion failures are retried through the same retry_jobs table the other workers use (RetryScheduler re-publishes the
+# Ingestion failures are retried through the same retry_jobs table the other workers use
+# (RetryScheduler re-publishes the
 # original payload to the memory-update topic after an exponential backoff); after this many attempts the job is parked
 # as FAILED (the dead-letter record) instead of being retried forever.
-from app.workers.retry_support import MAX_ATTEMPTS as MAX_INGEST_ATTEMPTS  # noqa: E402
+from app.workers.retry_support import (  # noqa: E402,F401 - re-exported for tests
+    MAX_ATTEMPTS as MAX_INGEST_ATTEMPTS,
+)
 
 JOB_TYPE = "memory_update"
 
@@ -203,7 +206,8 @@ class MemoryUpdateWorker:
     def _schedule_retry_or_park(
         self, payload: Optional[dict], raw: bytes, exc: Exception
     ) -> None:
-        """Writes the retry job (or, past the attempt limit / for an undecodable payload, a FAILED dead-letter record)."""
+        """Writes the retry job (or, past the attempt limit / for an undecodable payload, a FAILED
+        dead-letter record)."""
         MEMORY_UPDATE_RESULTS.labels(
             outcome=schedule_retry_or_park(
                 self.cassandra_repo, JOB_TYPE, payload, raw, exc
@@ -214,7 +218,8 @@ class MemoryUpdateWorker:
         self, payload: dict, conversation_id: str
     ) -> None:
         """A regenerated answer REPLACES the one it supersedes in the durable window (and the cached one), instead of
-        sitting next to it. Matches by message id, so only events that carry real ids can replace (legacy uuid5 ids never
+        sitting next to it. Matches by message id, so only events that carry real ids can replace
+        (legacy uuid5 ids never
         match). The old answer may already be inside a summary: summaries are rebuilt from raw messages going forward,
         they are not edited retroactively."""
         old_id = payload.get("replaces_message_id")
@@ -234,7 +239,8 @@ class MemoryUpdateWorker:
     def _enqueue_explicit_memory(
         self, payload: dict, conversation_id: str, user_id: str, user_message_id: str
     ) -> None:
-        """Fast path for short conversations: facts used to be extracted only after a summary, so a chat of a few messages
+        """Fast path for short conversations: facts used to be extracted only after a summary, so a
+        chat of a few messages
         never produced any. A message that asks to be remembered ("remember that...", "from now on...") schedules an
         extraction for THAT message right away (side-channel job: it does not touch the snapshot state machine).
         """

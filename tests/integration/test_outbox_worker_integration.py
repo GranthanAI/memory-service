@@ -11,13 +11,11 @@ import json
 import random
 import uuid
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock
 
 import pytest
 
 from app.db.cassandra import get_session
 from app.db.session import close_db_sessions, initialize_db_sessions
-from app.repositories.cassandra_repository import CassandraRepository
 from app.workers.outbox_worker import OutboxDaemonWorker
 
 

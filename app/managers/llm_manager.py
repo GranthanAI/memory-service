@@ -129,7 +129,9 @@ class LLMManager:
 
                 except Exception as e:
                     if getattr(e, "wait_s", None) is not None:
-                        raise  # GroqBudgetDeferred (Groq said 429 / wait): no retry here, no breaker failure; the job is re-queued
+                        # GroqBudgetDeferred (Groq said 429 / wait): no retry here, no breaker
+                        # failure; the job is re-queued
+                        raise
                     last_error = e
                     if isinstance(e, asyncio.TimeoutError) and getattr(
                         self.provider, "meters_usage", False
@@ -178,7 +180,8 @@ class LLMManager:
     async def _retry_empty(
         self, messages, model, temp, tokens, job_type, first, timeout
     ):
-        """The first answer was empty or blank: ask once more, now with twice the output cap (at most MEMORY_JOB_RETRY_MAX_TOKENS).
+        """The first answer was empty or blank: ask once more, now with twice the output cap (at
+        most MEMORY_JOB_RETRY_MAX_TOKENS).
         If that is empty too the (empty) result goes back to the caller, whose own failure path handles it.
         """
         from app.clients.groq_budget import MEMORY_JOB_EMPTY_OUTPUT
@@ -201,8 +204,10 @@ class LLMManager:
     async def _groq_gate(
         self, messages: List[dict], model: Optional[str], max_tokens: Optional[int]
     ) -> int:
-        """Memory jobs are background work: cap their output, claim tokens from the shared Groq budget, and never take what an
-        answer needs (GROQ_ANSWER_RESERVE_TOKENS). When it is short the job is DEFERRED until the reset, outside the circuit
+        """Memory jobs are background work: cap their output, claim tokens from the shared Groq
+        budget, and never take what an
+        answer needs (GROQ_ANSWER_RESERVE_TOKENS). When it is short the job is DEFERRED until the
+        reset, outside the circuit
         breaker and without using a retry attempt."""
         from app.clients.groq_budget import GroqBudgetDeferred, get_budget
 

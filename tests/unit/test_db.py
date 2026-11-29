@@ -8,12 +8,10 @@ All external drivers are mocked — no real infrastructure required.
 Test assertions match the Phase 3 verification spec in docs/phases.md.
 """
 
-from unittest.mock import AsyncMock, MagicMock, call, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.db.milvus import check_milvus_ready, connect_milvus, disconnect_milvus
-from app.db.redis import close_redis_pool, get_redis_client, init_redis_pool
 from app.db.session import close_db_sessions, initialize_db_sessions
 
 # ─── Helper: mock all three healthy drivers ────────────────────────────────────
@@ -51,7 +49,7 @@ class TestCassandraAdapter:
                 "app.db.cassandra.Cluster", return_value=mock_cluster
             ) as mock_cluster_cls,
             patch("app.db.cassandra.settings") as mock_settings,
-            patch("app.db.migrations.MigrationManager") as mock_migration_manager,
+            patch("app.db.migrations.MigrationManager"),
         ):
 
             mock_settings.CASSANDRA_HOSTS = "10.0.0.1,10.0.0.2,10.0.0.3"

@@ -12,12 +12,7 @@ import pytest
 
 from app.managers.llm_manager import LLMManager
 from app.providers.mock_provider import MockLLMProvider
-from app.schemas.llm import (
-    ExtractedFact,
-    FactExtractRequest,
-    LLMMessage,
-    SummarizeRequest,
-)
+from app.schemas.llm import FactExtractRequest, LLMMessage, SummarizeRequest
 from app.services.llm_service import LLMService
 
 

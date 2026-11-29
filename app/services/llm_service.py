@@ -55,7 +55,8 @@ class LLMService:
     async def extract_anchors(
         self, messages: List[dict], open_items: List[str]
     ) -> tuple:
-        """(anchors, done_texts) for the judgement-based anchor kinds. Raises on an unusable answer (callers continue with
+        """(anchors, done_texts) for the judgement-based anchor kinds. Raises on an unusable answer
+        (callers continue with
         the deterministic anchors only)."""
         from app.services.anchors import parse_llm_anchors
 
@@ -82,7 +83,8 @@ class LLMService:
         self, new_statement: str, existing: List[str]
     ) -> dict:
         """Explicit LLM judgement of how a new statement relates to existing memories: {"relation": same | correction |
-        different, "index": int | None}. Raises on an unusable answer so the caller can fall back to the non-destructive path.
+        different, "index": int | None}. Raises on an unusable answer so the caller can fall back
+        to the non-destructive path.
         """
         listing = "\n".join(f"{i}. {s}" for i, s in enumerate(existing))
         messages = [
@@ -168,7 +170,8 @@ class LLMService:
             LLM_TOKENS.labels(type="completion").inc(completion_tokens_est)
 
             logger.info(
-                f"Summarization succeeded. Latency: {latency:.3f}s. Est prompt tokens: {prompt_tokens_est}, completion tokens: {completion_tokens_est}"
+                f"Summarization succeeded. Latency: {latency:.3f}s. Est prompt "
+                f"tokens: {prompt_tokens_est}, completion tokens: {completion_tokens_est}"
             )
         except Exception as e:
             if getattr(e, "wait_s", None) is not None:
@@ -271,7 +274,8 @@ class LLMService:
             LLM_TOKENS.labels(type="completion").inc(completion_tokens_est)
 
             logger.info(
-                f"Fact extraction succeeded. Latency: {latency:.3f}s. Est prompt tokens: {prompt_tokens_est}, completion tokens: {completion_tokens_est}"
+                f"Fact extraction succeeded. Latency: {latency:.3f}s. Est prompt "
+                f"tokens: {prompt_tokens_est}, completion tokens: {completion_tokens_est}"
             )
         except Exception as e:
             if getattr(e, "wait_s", None) is not None:

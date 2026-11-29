@@ -1,0 +1,8 @@
+[flake8]
+max-line-length = 120
+# E203/W503 conflict with black formatting
+extend-ignore = E203,W503
+exclude = .venv,__pycache__
+per-file-ignores =
+    *_pb2.py:E501
+    *_pb2_grpc.py:E501,F401

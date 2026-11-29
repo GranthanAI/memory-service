@@ -2,19 +2,22 @@
 app/services/anchors.py
 
 The anchor ledger: facts of a conversation that must never be lost to summarization - identifiers (ids, numbers, paths,
-versions, URLs), decisions (with their reason), constraints, open items and corrections - each with the id of the message
-it came from. Anchors are stored outside the summary text (conversation_anchors), are never trimmed, and are rendered next to
+versions, URLs), decisions (with their reason), constraints, open items and corrections - each with
+the id of the message
+it came from. Anchors are stored outside the summary text (conversation_anchors), are never
+trimmed, and are rendered next to
 the summary; the summary can therefore be rewritten and shortened without a model quietly dropping "port 8443".
 
 Extraction is two-layered: deterministic patterns for identifiers (cheap, exact, no model), plus an LLM pass for the
-judgement-based kinds (decision / constraint / open_item / correction / done). Validation helpers here are deterministic.
+judgement-based kinds (decision / constraint / open_item / correction / done). Validation helpers
+here are deterministic.
 """
 
 import hashlib
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Sequence
 
 from app.core.config import settings
 
@@ -169,7 +172,8 @@ def hard_entities(text: str) -> List[str]:
 
 
 def is_assistant_origin(message: Dict[str, Any]) -> bool:
-    """True for text the assistant wrote. Pinned facts come from the user and from document-sourced text (tool / document
+    """True for text the assistant wrote. Pinned facts come from the user and from document-sourced
+    text (tool / document
     messages); a message without a role is treated as the user's (older callers)."""
     return settings.ANCHOR_USER_ONLY_PINNING and str(
         message.get("role") or ""
@@ -213,7 +217,8 @@ def extract_identifiers(
 def parse_llm_anchors(raw: str, messages: Sequence[Dict[str, Any]]) -> tuple:
     """(anchors, done_texts) from the model's JSON answer. Raises ValueError on an unusable answer.
 
-    Expected: {"anchors": [{"kind": "...", "text": "...", "message": <0-based index>}...], "done": ["<open item text>", ...]}
+    Expected: {"anchors": [{"kind": "...", "text": "...", "message": <0-based index>}...], "done":
+    ["<open item text>", ...]}
     """
     match = re.search(r"\{.*\}", raw or "", re.DOTALL)
     if not match:
@@ -252,8 +257,10 @@ def parse_llm_anchors(raw: str, messages: Sequence[Dict[str, Any]]) -> tuple:
 def merge_ledger(
     existing: Iterable[Dict[str, Any]], new: Iterable[Anchor], done_texts: Sequence[str]
 ) -> List[Anchor]:
-    """The ledger after this batch: existing anchors kept (nothing is dropped), new ones added, and open items that a new
-    message marked as finished flipped to done. Matching a 'done' mark to an open item is by normalized text containment.
+    """The ledger after this batch: existing anchors kept (nothing is dropped), new ones added, and
+    open items that a new
+    message marked as finished flipped to done. Matching a 'done' mark to an open item is by
+    normalized text containment.
     """
     by_id: Dict[str, Anchor] = {}
     for row in existing:
@@ -288,7 +295,8 @@ def merge_ledger(
     return list(by_id.values())
 
 
-# ─── validation of a freshly written summary ────────────────────────────────────────────────────────────────────────────
+# ─── validation of a freshly written summary
+# ────────────────────────────────────────────────────────────────────────────
 
 
 @dataclass
@@ -383,14 +391,16 @@ def validate_summary(
     return report
 
 
-# ─── rendering ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+# ─── rendering ────────────────────────────────────────────────────────────────────────────────────
+# ──────────────────────
 
 
 def render_order(
     anchors: Iterable[Dict[str, Any]], max_chars: int
 ) -> List[Dict[str, Any]]:
     """Anchors to show next to the summary: everything still true, open items first, then constraints, decisions,
-    corrections, identifiers; closed (done/superseded) ones are omitted. If the ledger is huge the newest are dropped from
+    corrections, identifiers; closed (done/superseded) ones are omitted. If the ledger is huge the
+    newest are dropped from
     the identifier tail first, never a constraint, decision, correction or open item."""
     rank = {
         "open_item": 0,

@@ -7,7 +7,8 @@ IDLE_COMPACTION_MINUTES and has messages not yet covered by its summary gets a s
 (summary -> fact extraction -> embedding) then does the rest, including extracting facts from exactly those messages.
 
 Activity is tracked in a Redis sorted set (`compact:idle`, score = last message time, member = "conversation|user"),
-updated at ingestion. Claiming a due conversation is `ZREM` (exactly one worker removes it), so replicas never double-request.
+updated at ingestion. Claiming a due conversation is `ZREM` (exactly one worker removes it), so
+replicas never double-request.
 A conversation whose pipeline is busy (snapshot not ACTIVE) is put back and retried on a later sweep.
 """
 
@@ -17,7 +18,7 @@ import logging
 import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Dict, Optional
 
 from app.core.config import settings
 from app.core.metrics import IDLE_COMPACTION_RESULTS

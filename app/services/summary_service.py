@@ -30,7 +30,8 @@ remain retrievable. A model does not reliably obey a length request, so the resu
   2. still over      -> deterministic fallback: cut at a section/sentence boundary. The prompt orders the summary by
                         importance, so the tail is the least important part. The new messages are still covered by the
                         watermark (the update is NOT lost), and the degradation is counted in metrics;
-  3. close to the limit (>= SUMMARY_CONSOLIDATE_RATIO) -> one consolidation pass that merges duplicates and drops what is
+  3. close to the limit (>= SUMMARY_CONSOLIDATE_RATIO) -> one consolidation pass that merges
+  duplicates and drops what is
                         no longer needed, so repeated incremental updates cannot drift or only ever grow.
 """
 
@@ -72,12 +73,14 @@ class SummaryOutputError(RuntimeError):
 
 
 class SummaryValidationError(RuntimeError):
-    """The new summary lost a pinned fact or invented an entity, even after one corrective retry. Nothing was written: the
+    """The new summary lost a pinned fact or invented an entity, even after one corrective retry.
+    Nothing was written: the
     previous summary stays and the watermark does not advance, so the batch is summarized again later.
     """
 
 
-# Share of the token cap each section of the summary may use when the deterministic fallback has to cut (the prompt's headings,
+# Share of the token cap each section of the summary may use when the deterministic fallback has to
+# cut (the prompt's headings,
 # most important first). Identifiers also live in the anchor ledger, so KEY FACTS can be cut without losing them.
 SECTION_WEIGHTS = (3.0, 3.0, 1.5, 2.0, 3.0, 2.0, 2.0, 1.0)
 _HEADING = re.compile(
@@ -177,7 +180,8 @@ class SummaryService:
         upto_message_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Summarizes the messages that arrived after the stored watermark. Returns the snapshot
-        (unchanged when there was nothing new). With `upto_message_id` (a branch point) only messages at or before it are
+        (unchanged when there was nothing new). With `upto_message_id` (a branch point) only
+        messages at or before it are
         summarized, so a child branch can inherit a summary that ends exactly there."""
         snapshot = await self.memory_repo.get_snapshot(conversation_id)
         if not snapshot:
@@ -210,7 +214,8 @@ class SummaryService:
         finally:
             COMPACTION_SECONDS.observe(time.monotonic() - started)
 
-        # Exactly the messages this job turned into summary: lets fact extraction work from those, not from "the last 10".
+        # Exactly the messages this job turned into summary: lets fact extraction work from those,
+        # not from "the last 10".
         snapshot["consumed_message_ids"] = consumed_ids
         if committed:
             snapshot["updated_at"] = datetime.now(timezone.utc)
@@ -303,12 +308,13 @@ class SummaryService:
             else:
                 sections[-1][1].append(line)
         return [
-            (h, b) for h, b in sections if h is not None or any(l.strip() for l in b)
+            (h, b) for h, b in sections if h is not None or any(ln.strip() for ln in b)
         ]
 
     def _trim_by_sections(self, text: str) -> Optional[str]:
         """Cut each section to its own budget at whole lines (bullets), instead of cutting the END of the text, which is
-        where TIMELINE and KEY FACTS live. Budget a section does not use is shared with the others. None when the text has
+        where TIMELINE and KEY FACTS live. Budget a section does not use is shared with the others.
+        None when the text has
         no recognisable headings."""
         sections = self._split_sections(text)
         headed = [i for i, (h, _b) in enumerate(sections) if h is not None]
@@ -354,13 +360,14 @@ class SummaryService:
                 kept.append(line)
                 used += c
             if any(
-                l.strip() for l in kept
+                ln.strip() for ln in kept
             ):  # a heading with nothing under it is not kept
                 out.extend(([heading] if heading else []) + kept)
         return "\n".join(out).strip()
 
     def _trim(self, text: str) -> str:
-        """Deterministic fallback: per-section budgets (see _trim_by_sections); only text without the expected headings is
+        """Deterministic fallback: per-section budgets (see _trim_by_sections); only text without
+        the expected headings is
         cut from its tail."""
         by_section = self._trim_by_sections(text)
         if by_section and not self._over_limit(by_section):
@@ -413,8 +420,10 @@ class SummaryService:
     async def _summarize_and_validate(
         self, conversation_id: str, previous_text: str, batch: List[Dict[str, Any]]
     ):
-        """One model call (plus at most SUMMARY_VALIDATION_RETRIES corrective retries) producing a summary that is checked
-        against the anchor ledger. Returns (summary, fit outcome, ledger entries to write). Raises SummaryValidationError
+        """One model call (plus at most SUMMARY_VALIDATION_RETRIES corrective retries) producing a
+        summary that is checked
+        against the anchor ledger. Returns (summary, fit outcome, ledger entries to write). Raises
+        SummaryValidationError
         when the summary still loses a pinned fact or invents an entity: nothing is written then.
         """
 
@@ -485,7 +494,8 @@ class SummaryService:
             ).inc()
             raise SummaryValidationError(
                 f"summary for '{conversation_id}' failed validation (lost={len(report.lost_anchors)}, "
-                f"open_items_dropped={len(report.dropped_open_items)}, unsupported={len(report.unsupported_entities)}); "
+                f"open_items_dropped={len(report.dropped_open_items)}, "
+                f"unsupported={len(report.unsupported_entities)}); "
                 "the previous summary is kept and the batch stays unsummarized"
             )
 
@@ -515,7 +525,8 @@ class SummaryService:
                 fetched, row.get("through_message_id"), row.get("through_created_at")
             )
             if gap:
-                # The summary is far behind: read deeper once, so messages older than the newest FETCH_LIMIT are not lost.
+                # The summary is far behind: read deeper once, so messages older than the newest
+                # FETCH_LIMIT are not lost.
                 fetched = self.cassandra_repo.get_recent_messages(
                     conversation_id, limit=CATCH_UP_FETCH_LIMIT
                 )
@@ -560,13 +571,17 @@ class SummaryService:
                 "through_message_id": str(last["message_id"]),
                 "through_created_at": _as_utc(last.get("created_at")),
             }
-            # Archive what is about to be replaced. Cassandra cannot make this one conditional batch with the compare-and-set
-            # below (different tables), so the order is: archive (idempotent) -> compare-and-set. A crash in between leaves
-            # an extra archived copy of the still-current row, never a lost version; an archive failure aborts the commit.
+            # Archive what is about to be replaced. Cassandra cannot make this one conditional batch
+            # with the compare-and-set
+            # below (different tables), so the order is: archive (idempotent) -> compare-and-set. A
+            # crash in between leaves
+            # an extra archived copy of the still-current row, never a lost version; an archive
+            # failure aborts the commit.
             archive = getattr(self.cassandra_repo, "archive_summary_version", None)
             if archive is not None and row and row.get("summary_version") is not None:
                 archive(row)
-            # The ledger is written BEFORE the summary commit: a committed summary always has its anchors. If the commit then
+            # The ledger is written BEFORE the summary commit: a committed summary always has its
+            # anchors. If the commit then
             # loses a race, the anchors are still true facts of real messages (idempotent upsert), so they are harmless.
             upsert_anchors = getattr(self.cassandra_repo, "upsert_anchors", None)
             if ledger_changes and upsert_anchors is not None:

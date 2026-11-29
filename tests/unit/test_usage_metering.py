@@ -149,7 +149,8 @@ async def test_a_job_with_several_calls_still_sends_one_event(sink, monkeypatch)
 
 
 async def test_retries_that_reached_the_provider_are_counted(sink, monkeypatch):
-    """Two attempts time out (they reached the provider: estimated input, no output), the third answers with real usage."""
+    """Two attempts time out (they reached the provider: estimated input, no output), the third
+    answers with real usage."""
 
     class Slow:
         meters_usage, provider_name, default_model = True, "groq", "openai/gpt-oss-20b"
@@ -367,6 +368,7 @@ async def test_model_not_in_billing_catalog_logs_a_warning(monkeypatch, caplog):
 
     class FakeClient:
         def __init__(self, *a, **k): ...
+
         async def __aenter__(self):
             return self
 

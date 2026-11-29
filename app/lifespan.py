@@ -32,7 +32,8 @@ async def lifespan(app: FastAPI):
     container = Container()
     await container.init_resources()
 
-    # Kafka compression codecs (gzip, snappy, lz4, zstd): other services publish compressed batches; a missing codec would wedge
+    # Kafka compression codecs (gzip, snappy, lz4, zstd): other services publish compressed batches;
+    # a missing codec would wedge
     # a consumer on its first such batch. And: is the configured model one billing can price?
     from app.events.codecs import check_kafka_codecs
 

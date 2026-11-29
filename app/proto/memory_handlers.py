@@ -44,7 +44,8 @@ def build_retrieval_query(current: str, recent_messages: list) -> str:
 def fit_context_to_budget(result: dict, max_tokens: int) -> int:
     """Applies the caller's token budget to an assembled context and returns the REAL token total.
 
-    `max_tokens` <= 0 means "no budget": nothing is dropped. Otherwise the summary, ancestor summaries and facts are kept
+    `max_tokens` <= 0 means "no budget": nothing is dropped. Otherwise the summary, ancestor
+    summaries and facts are kept
     (they are the compact layers) and the verbatim parts give way, least valuable first: retrieved older messages (last
     ranked first), then the oldest recent messages. The newest message is always kept.
     """
@@ -168,7 +169,8 @@ class MemoryContextHandler(memory_pb2_grpc.MemoryServiceServicer):
         set_log_context(trace_id=trace_id, conversation_id=request.conversation_id)
         try:
             logger.info(
-                f"gRPC GetMemoryContext request received for conversation={request.conversation_id} user={request.user_id}"
+                f"gRPC GetMemoryContext request received for "
+                f"conversation={request.conversation_id} user={request.user_id}"
             )
 
             query_vector = None

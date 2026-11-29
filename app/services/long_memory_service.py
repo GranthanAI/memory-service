@@ -8,8 +8,10 @@ important enough?) and then the merge below (is it new, a duplicate, a corrobora
 correction of something already stored?), against Cassandra (source of truth) and Milvus (vectors).
 
 Nothing is destroyed by a merge. A replaced memory is RETIRED: its Cassandra row is kept as history (status SUPERSEDED,
-superseded_by, valid_to) and only its vector is removed from Milvus so it can never be retrieved. The replacement is written
-FIRST, then the old one retired, so a crash in between leaves two active versions (harmless, repaired by `reconcile_user_facts`)
+superseded_by, valid_to) and only its vector is removed from Milvus so it can never be retrieved.
+The replacement is written
+FIRST, then the old one retired, so a crash in between leaves two active versions (harmless,
+repaired by `reconcile_user_facts`)
 rather than losing the memory. "Is this a correction?" is an explicit LLM judgement over the top candidates of the same
 category (`judge`); without a judge (or when it fails) nothing is ever replaced on the strength of wording alone.
 """
@@ -127,7 +129,8 @@ class LongMemoryService:
         fact_id_str: str,
         superseded_by: Optional[uuid.UUID],
     ) -> None:
-        """Retire a memory: keep the row as history, drop its vector. Cassandra first (the source of truth): if the vector
+        """Retire a memory: keep the row as history, drop its vector. Cassandra first (the source
+        of truth): if the vector
         delete then fails, the fact is already inactive and `reconcile_user_facts` removes the orphan vector.
         """
         self.cassandra_repo.retire_fact(
@@ -144,7 +147,8 @@ class LongMemoryService:
     def _confirm(
         self, user_id: str, same: Dict[str, Any], conversation_id: Optional[str] = None
     ) -> None:
-        """The user said it again (in `conversation_id`): refresh its recency and make that conversation its source (best effort)."""
+        """The user said it again (in `conversation_id`): refresh its recency and make that
+        conversation its source (best effort)."""
         try:
             self.cassandra_repo.touch_fact_confirmed(
                 user_id,
@@ -300,7 +304,8 @@ class LongMemoryService:
                     stats["skipped"] += 1
                 continue
 
-            # 3. Semantically equivalent (or corrected) memory? Top candidates of the SAME category; the decision whether
+            # 3. Semantically equivalent (or corrected) memory? Top candidates of the SAME category;
+            # the decision whether
             #    one of them is replaced is an explicit judgement, never a keyword match.
             hits = (
                 self.milvus_repo.search_facts(
@@ -426,7 +431,8 @@ class LongMemoryService:
         cap: Optional[int] = None,
     ) -> None:
         if cap is not None and len(existing) >= cap:
-            # At the plan's cap: no NEW fact is stored (nothing is replaced, nothing is deleted; existing facts stay readable
+            # At the plan's cap: no NEW fact is stored (nothing is replaced, nothing is deleted;
+            # existing facts stay readable
             # and editable, and deleting one frees a slot). Superseding a fact keeps the count, so it is still allowed.
             from app.core.metrics import MEMORY_FACT_CAP
 

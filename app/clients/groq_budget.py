@@ -6,13 +6,17 @@ llm-service (answers, request analysis) and memory-service (summaries, facts) sh
 
   * After every Groq response the REAL numbers are stored: `x-ratelimit-remaining-tokens` and `x-ratelimit-reset-tokens`
     (key TTL = the reset time).
-  * Groq's headers are the source of truth: x-ratelimit-remaining-tokens, x-ratelimit-reset-tokens and retry-after are stored
+  * Groq's headers are the source of truth: x-ratelimit-remaining-tokens, x-ratelimit-reset-tokens
+  and retry-after are stored
     per model after every call, a 429 included (key TTL = the reset). A wait is Groq's own reset time.
-  * Before every call the caller asks `acquire(model, estimate, purpose)`: 0.0 = granted (the estimate is claimed), else the
-    seconds until it would fit. Only where no header is known yet, a sliding 60 s window of our own claims is checked against
+  * Before every call the caller asks `acquire(model, estimate, purpose)`: 0.0 = granted (the
+  estimate is claimed), else the
+    seconds until it would fit. Only where no header is known yet, a sliding 60 s window of our own
+    claims is checked against
     GROQ_TPM_LIMIT. The estimate is input + min(max_tokens, GROQ_OUTPUT_ESTIMATE_TOKENS): Groq does not count the whole
     max_tokens, and the claim is settled to the real usage afterwards.
-  * No fixed hold-back: priority is by behaviour (answers do not wait behind background work, analysis is skipped instead of
+  * No fixed hold-back: priority is by behaviour (answers do not wait behind background work,
+  analysis is skipped instead of
     blocking, memory jobs run whenever budget exists and retry later otherwise).
 Redis trouble never blocks a call: it falls back to the in-process window.
 """
@@ -131,7 +135,8 @@ class GroqBudget:
             await self.record_headers(model, headers)
 
     async def settle(self, model: str, estimate: int, actual: int) -> None:
-        """Give back (or take) the difference between what was claimed and what the call really used (no headers case)."""
+        """Give back (or take) the difference between what was claimed and what the call really
+        used (no headers case)."""
         if self.redis is None or estimate == actual:
             return
         try:
@@ -141,7 +146,8 @@ class GroqBudget:
             pass
 
     async def settle_window(self, model: str, estimate: int, actual: int) -> None:
-        """A finished call used `actual` tokens, not the `estimate` it claimed (prompt + max_tokens): shrink its claim in the
+        """A finished call used `actual` tokens, not the `estimate` it claimed (prompt +
+        max_tokens): shrink its claim in the
         sliding window so it stops blocking the next message for a minute."""
         if estimate == actual:
             return
@@ -304,7 +310,8 @@ def budget_from_settings(redis_url: str, tpm_limit: int) -> GroqBudget:
 
 
 class GroqBudgetDeferred(Exception):
-    """Groq's budget (or a 429) says wait: re-queue the job after `wait_s` seconds. Not a failure, it uses no attempt."""
+    """Groq's budget (or a 429) says wait: re-queue the job after `wait_s` seconds. Not a failure,
+    it uses no attempt."""
 
     def __init__(self, wait_s: float, model: str = "") -> None:
         super().__init__(

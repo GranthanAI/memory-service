@@ -8,11 +8,8 @@ from app.core.exceptions import (
     CircuitBreakerOpenException,
     DeduplicationException,
     JobExecutionException,
-    MemoryServiceException,
 )
 from app.core.logging import (
-    ConsoleFormatter,
-    JSONFormatter,
     clear_log_context,
     set_log_context,
     setup_logging,

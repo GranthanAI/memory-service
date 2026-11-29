@@ -1,4 +1,5 @@
-"""R1: memory jobs leave room to answer: reasoning_effort low (gpt-oss only), MEMORY_JOB_MAX_TOKENS, one doubled retry when empty."""
+"""R1: memory jobs leave room to answer: reasoning_effort low (gpt-oss only),
+MEMORY_JOB_MAX_TOKENS, one doubled retry when empty."""
 
 import asyncio
 from types import SimpleNamespace
@@ -127,7 +128,7 @@ async def test_a_non_empty_result_passes_straight_through():
 
 async def test_a_deferred_job_is_redispatched_by_the_scheduler_with_the_same_attempt_and_the_container_starts_it():
     import json
-    from datetime import datetime, timedelta, timezone
+    from datetime import timedelta
 
     from app.events.retry_scheduler import RetryScheduler
     from app.workers.retry_support import defer_job

@@ -1,13 +1,13 @@
-"""P8c: user.deleted removes the user's facts (active and retired), vectors, settings, tombstones and idle compaction, purges
+"""P8c: user.deleted removes the user's facts (active and retired), vectors, settings, tombstones
+and idle compaction, purges
 the conversations it can attribute to them through the existing path, and is idempotent / deduped / retried on failure.
 """
 
 import uuid
-from types import SimpleNamespace
 
 import pytest
 
-from app.services.user_deletion import IDLE_KEY, UserDeletionService
+from app.services.user_deletion import UserDeletionService
 from app.workers.billing_events_worker import BillingEventsWorker
 
 pytestmark = pytest.mark.asyncio

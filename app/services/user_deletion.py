@@ -1,16 +1,22 @@
 """user.deleted (auth-service, integration plan 4.4.6): delete what memory-service holds for the user.
 
-  1. the user's scheduled compaction: their members of the `compact:idle` sorted set are removed (and, while the conversation
+  1. the user's scheduled compaction: their members of the `compact:idle` sorted set are removed
+  (and, while the conversation
      deletes below run, nothing re-adds them: the user cannot send messages any more);
-  2. the user's saved facts: every row of every category (active AND retired history) in Cassandra, and every vector in Milvus;
+  2. the user's saved facts: every row of every category (active AND retired history) in Cassandra,
+  and every vector in Milvus;
   3. the user's memory settings and the tombstones of deleted wordings;
-  4. per-conversation data (summaries, archived versions, snapshot, the durable message window, caches) of the conversations this
-     service can attribute to the user (a fact's source conversation, the idle-compaction index), through the EXISTING path
+  4. per-conversation data (summaries, archived versions, snapshot, the durable message window,
+  caches) of the conversations this
+     service can attribute to the user (a fact's source conversation, the idle-compaction index),
+     through the EXISTING path
      ConversationDeleteWorker.purge. Whatever it cannot attribute is removed by the `conversation.deleted` events that
-     conversation-service publishes when it purges the user's conversations after its retention period (that worker already
+     conversation-service publishes when it purges the user's conversations after its retention
+     period (that worker already
      handles them); conversation-service blocks the user's routes at once, so nothing new can be added meanwhile.
 
-Idempotent: a second run (event replay) finds nothing left and changes nothing. Raises on a real failure so the event is retried.
+Idempotent: a second run (event replay) finds nothing left and changes nothing. Raises on a real
+failure so the event is retried.
 """
 
 import logging

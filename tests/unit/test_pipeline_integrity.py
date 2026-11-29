@@ -320,7 +320,8 @@ async def test_dispatcher_count_rule_is_relative_to_the_watermark_not_the_overal
     dispatcher = EventDispatcher(
         processed, memory_repo, snaps, summary_threshold=20, scheduler=scheduler
     )
-    # The last summary left 15 messages pending (e.g. they arrived during the job); overall count is 100 (not a multiple of 20).
+    # The last summary left 15 messages pending (e.g. they arrived during the job); overall count is
+    # 100 (not a multiple of 20).
     await scheduler.reset("c1", pending_messages=15, pending_tokens=100)
     for n in range(1, 6):
         await dispatcher.dispatch(

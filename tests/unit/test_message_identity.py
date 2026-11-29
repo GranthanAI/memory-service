@@ -161,7 +161,8 @@ def test_turn_identity_mixes_new_and_old_fields_per_message():
     assert ident["user_created_at"] < ident["assistant_created_at"]
 
 
-# ─── watermark / summarizer input stay consistent with the ordering ────────────────────────────────────────────────────
+# ─── watermark / summarizer input stay consistent with the ordering
+# ────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -183,7 +184,8 @@ async def test_watermark_through_an_assistant_leaves_exactly_the_next_turn_as_ne
     assert [m["content"] for m in new] == ["q3", "a3", "q4", "a4"] and not gap
 
 
-# ─── summary_valid_at_branch ───────────────────────────────────────────────────────────────────────────────────────────
+# ─── summary_valid_at_branch
+# ───────────────────────────────────────────────────────────────────────────────────────────
 
 
 def test_uuid7_both_sides_compare_by_time():

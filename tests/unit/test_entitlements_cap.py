@@ -1,8 +1,8 @@
-"""P8b: billing client (deadline, breaker), entitlements cache (hit, miss, stale, Free fallback), the memory_facts cap, the
+"""P8b: billing client (deadline, breaker), entitlements cache (hit, miss, stale, Free fallback),
+the memory_facts cap, the
 facts_used / facts_limit API fields, and the entitlements.changed consumer."""
 
 import asyncio
-import json
 import time
 import uuid
 from pathlib import Path
@@ -35,7 +35,8 @@ from app.workers.billing_events_worker import BillingEventsWorker
 
 pytestmark = pytest.mark.asyncio
 
-# ---- fake in-process billing -------------------------------------------------------------------------------------------
+# ---- fake in-process billing
+# -------------------------------------------------------------------------------------------
 
 
 class FakeBilling(pb_grpc.BillingInternalServicer):
@@ -132,7 +133,8 @@ async def test_unauthenticated_is_a_config_problem_not_an_outage(billing):
     assert client.breaker.state == "closed"
 
 
-# ---- the Redis cache ---------------------------------------------------------------------------------------------------
+# ---- the Redis cache -----------------------------------------------------------------------------
+# ----------------------
 
 
 class FakeRedis:
@@ -210,7 +212,8 @@ PLANS = (
     not PLANS.exists(), reason="billing-service repo not next to this one"
 )
 async def test_bundled_free_limits_match_plans_yaml():
-    # plans.yaml defines the Free limits once, as an anchor (`base_limits: &free_limits`) that the free plan reuses; PyYAML is not
+    # plans.yaml defines the Free limits once, as an anchor (`base_limits: &free_limits`) that the
+    # free plan reuses; PyYAML is not
     # installed in this environment, so the block is read by hand.
     lines = PLANS.read_text(encoding="utf-8").splitlines()
     start = next(i for i, l in enumerate(lines) if l.startswith("base_limits:")) + 1
@@ -239,7 +242,8 @@ def test_unlimited_and_missing_limits():
     assert free_entitlements("u").limits["memory_facts"] == 50
 
 
-# ---- the cap -----------------------------------------------------------------------------------------------------------
+# ---- the cap -------------------------------------------------------------------------------------
+# ----------------------
 
 COLOURS = [
     "red",
@@ -374,7 +378,8 @@ async def test_the_cap_is_per_user(monkeypatch):
     assert (await svc.merge_user_facts("u2", "c1", incoming(2)))["inserted"] == 2
 
 
-# ---- facts_used / facts_limit on the API ---------------------------------------------------------------------------------
+# ---- facts_used / facts_limit on the API
+# ---------------------------------------------------------------------------------
 
 
 async def test_list_facts_reports_facts_used_and_limit(monkeypatch):
@@ -405,7 +410,8 @@ async def test_list_facts_reports_facts_used_and_limit(monkeypatch):
     )  # limits not switched on
 
 
-# ---- entitlements.changed ----------------------------------------------------------------------------------------------
+# ---- entitlements.changed
+# ----------------------------------------------------------------------------------------------
 
 
 class FakeProcessed:

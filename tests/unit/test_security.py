@@ -11,8 +11,6 @@ Verifies:
   - FastAPI verify_service_auth dependency verification.
 """
 
-import time
-
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
@@ -80,7 +78,8 @@ def test_verify_jwt_expired():
 @pytest.mark.asyncio
 async def test_verify_service_auth_api_key():
     """Verify that verify_service_auth permits valid API keys."""
-    # API key matching settings.API_KEY (whatever the environment configures; bearer=None because called outside FastAPI,
+    # API key matching settings.API_KEY (whatever the environment configures; bearer=None because
+    # called outside FastAPI,
     # where the default would be a Security marker object, not a missing credential)
     res = await verify_service_auth(api_key=settings.API_KEY, bearer=None)
     assert res["method"] == "api_key"

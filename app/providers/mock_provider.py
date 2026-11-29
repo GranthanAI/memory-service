@@ -4,7 +4,6 @@ app/providers/mock_provider.py
 Mock LLM provider for offline testing and development.
 """
 
-import json
 from typing import List
 
 from app.providers.base import BaseLLMProvider

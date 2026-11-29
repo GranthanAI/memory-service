@@ -6,7 +6,6 @@ Tests internal HTTP REST endpoints (/internal/llm/summarize, /internal/llm/facts
 and internal gRPC server handlers.
 """
 
-import asyncio
 import socket
 
 import grpc
@@ -14,7 +13,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
-from app.core.container import Container
 from app.main import app
 from app.managers.llm_manager import LLMManager
 from app.proto import llm_pb2, llm_pb2_grpc

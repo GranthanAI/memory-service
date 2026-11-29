@@ -8,7 +8,6 @@ Uses Cassandra LWT to claim PENDING jobs, publishes to Kafka, and deletes comple
 import asyncio
 import json
 import logging
-from typing import Any
 
 from app.core.config import settings
 from app.repositories.cassandra_repository import CassandraRepository

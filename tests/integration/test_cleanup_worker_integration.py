@@ -14,7 +14,6 @@ Test isolation: All test data is scoped to unique job_ids. Tables are
 cleaned up in teardown to avoid polluting other integration tests.
 """
 
-import asyncio
 import json
 import uuid
 from datetime import datetime, timedelta, timezone

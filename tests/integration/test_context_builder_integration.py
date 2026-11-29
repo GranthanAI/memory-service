@@ -7,7 +7,7 @@ Verifies real Cassandra reads, Redis hot cache hydration, and concurrent assembl
 
 import asyncio
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest

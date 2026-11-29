@@ -1,13 +1,13 @@
-"""Phase 5: only the user's own text and document-sourced text is pinned as an exact, never-dropped fact. What the assistant
-said is stored as 'unconfirmed' and never rendered in the pinned ledger (the "Phase 6 conversation pattern": the assistant
+"""Phase 5: only the user's own text and document-sourced text is pinned as an exact, never-dropped
+fact. What the assistant
+said is stored as 'unconfirmed' and never rendered in the pinned ledger (the "Phase 6 conversation
+pattern": the assistant
 guessed HMAC-SHA256 for a phase it had not read, and the guess became a Pinned Fact)."""
 
 import pytest
 
 from app.core.config import settings
 from app.services import anchors as ledger
-from app.services.anchors import Anchor
-from app.services.summary_service import SummaryService
 from tests.support.fakes import msg
 from tests.unit.test_summary_fidelity import world
 

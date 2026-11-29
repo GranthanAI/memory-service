@@ -6,21 +6,17 @@ Validates metrics increments, log request tracing, rate limiting/concurrency, an
 """
 
 import asyncio
-import uuid
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from fastapi import Request
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
 from app.core.config import settings
-from app.core.logging import clear_log_context, set_log_context, var_trace_id
-from app.core.metrics import LLM_LATENCY, LLM_REQUESTS, LLM_TOKENS
 from app.main import app
 from app.managers.llm_manager import LLMManager
 from app.providers.base import BaseLLMProvider
-from app.schemas.llm import FactExtractRequest, LLMMessage, SummarizeRequest
+from app.schemas.llm import LLMMessage, SummarizeRequest
 from app.services.llm_service import LLMService
 
 
@@ -100,7 +96,8 @@ def test_http_request_tracing_middleware():
     Verifies that the FastAPI trace ID middleware extracts/generates X-Trace-ID response headers
     and populates log tracing contexts.
     """
-    # No `with`: entering the TestClient would run the app lifespan (real Cassandra/Redis/Milvus/Kafka bootstrap). The trace-id
+    # No `with`: entering the TestClient would run the app lifespan (real
+    # Cassandra/Redis/Milvus/Kafka bootstrap). The trace-id
     # middleware does not need it.
     client = TestClient(app)
     if True:

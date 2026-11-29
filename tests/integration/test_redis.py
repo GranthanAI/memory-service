@@ -90,7 +90,10 @@ def test_redis_summary_integration(clean_redis):
     repo = RedisRepository(client)
 
     conv_id = "conv-redis-sum"
-    original_summary = "User discussed GraphGPT integration patterns. Key points: 1. Graph fallback. 2. Circuit breakers."
+    original_summary = (
+        "User discussed GraphGPT integration patterns. "
+        "Key points: 1. Graph fallback. 2. Circuit breakers."
+    )
 
     async def _run():
         # Cache miss

@@ -9,12 +9,11 @@ ingestion -> snapshot batch commit -> outbox dispatch -> summary worker -> fact 
 import asyncio
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.clients.llm_client import LLMClient
 from app.core.config import settings
 from app.db.cassandra import get_session
 from app.db.session import close_db_sessions, initialize_db_sessions
@@ -29,8 +28,6 @@ from app.services.long_memory_service import LongMemoryService
 from app.services.memory_service import MemoryService
 from app.services.snapshot_service import SnapshotService
 from app.services.summary_service import SummaryService
-from app.workers.embedding_worker import EmbeddingWorker
-from app.workers.fact_worker import FactWorker
 from app.workers.outbox_worker import OutboxDaemonWorker
 from app.workers.summary_worker import SummaryWorker
 
@@ -229,7 +226,7 @@ async def test_end_to_end_worker_pipeline_integration(clean_pipeline_tables):
     session.execute("TRUNCATE outbox_jobs")
 
     # --- STEP 4: SummaryWorker processes summary request ---
-    summary_worker = SummaryWorker(session, memory_service, summary_service)
+    SummaryWorker(session, memory_service, summary_service)
 
     # Simulate processing message
     # 1. Transition to SUMMARIZING

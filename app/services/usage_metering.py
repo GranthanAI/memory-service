@@ -5,15 +5,19 @@ How it works
   * Every call that reaches the provider (GroqClient.chat_completion, and a timed-out attempt in LLMManager) calls
     `record_call(...)`, which appends one entry to the job's collector (a ContextVar, so call sites deep in the services
     need no plumbing).
-  * When the job ends (success OR failure, in a `finally`), ONE `usage.metered` 1.0 event is written through the existing
+  * When the job ends (success OR failure, in a `finally`), ONE `usage.metered` 1.0 event is
+  written through the existing
     Cassandra outbox (topic usage.metered, key = user_id). Nothing is written when the job made no paid call.
-  * event_id = uuid5(NAMESPACE, job_key): the same job (a redelivered Kafka message) always produces the same id, so billing,
+  * event_id = uuid5(NAMESPACE, job_key): the same job (a redelivered Kafka message) always
+  produces the same id, so billing,
     which dedupes usage on event_id, can never count a job twice.
 
-Provider-reported tokens are used as they are (usage.prompt_tokens, usage.completion_tokens, cached tokens when reported).
+Provider-reported tokens are used as they are (usage.prompt_tokens, usage.completion_tokens, cached
+tokens when reported).
 When a provider reports none, they are estimated with the repo's TokenCounter, `usage_estimated` is true and
 memory_usage_estimated_total is incremented. The mock provider never calls `record_call`, so it is never metered.
-A paid call made outside any job (an internal API / gRPC caller with no job) is counted in memory_unmetered_calls_total and
+A paid call made outside any job (an internal API / gRPC caller with no job) is counted in
+memory_unmetered_calls_total and
 logged: it must be given a job context.
 """
 
@@ -59,7 +63,8 @@ class JobUsage:
     calls: List[dict] = field(default_factory=list)
 
 
-# The request_message_id of the memory.update.requested event being ingested; the summary / fact jobs it triggers carry it.
+# The request_message_id of the memory.update.requested event being ingested; the summary / fact
+# jobs it triggers carry it.
 REQUEST_MESSAGE_ID: ContextVar[Optional[str]] = ContextVar(
     "memory_request_message_id", default=None
 )
@@ -98,7 +103,8 @@ def record_call(
     system: bool = False,
 ) -> None:
     """One call that reached the provider. `usage` is the provider's usage object (or None): its prompt/completion token
-    counts are used as reported, otherwise they are estimated. A timed-out attempt reports an estimated input and no output.
+    counts are used as reported, otherwise they are estimated. A timed-out attempt reports an
+    estimated input and no output.
     """
     if system:  # the service's own health probe: a few tokens, no user to bill
         MEMORY_SYSTEM_CALLS.inc()
@@ -189,7 +195,8 @@ async def metered_job(
     conversation_id: Optional[str] = None,
     request_message_id: Optional[str] = None,
 ):
-    """Wrap ONE job. The usage event is written in `finally`: the cost of a job that failed after calling the model is still
+    """Wrap ONE job. The usage event is written in `finally`: the cost of a job that failed after
+    calling the model is still
     reported. Metering must never break the job: an enqueue failure is logged."""
     job = JobUsage(
         feature, job_key, user_id or "unknown_user", conversation_id, request_message_id
@@ -212,7 +219,8 @@ async def metered_job(
 
 
 async def check_model_in_billing_catalog() -> Optional[bool]:
-    """Startup warning when LLM_MODEL is not a model billing knows (its calls would go to billing's DLQ as 'unknown model').
+    """Startup warning when LLM_MODEL is not a model billing knows (its calls would go to billing's
+    DLQ as 'unknown model').
     Never blocks startup: billing may be down. Returns True / False / None (not checked).
     """
     if settings.LLM_PROVIDER == "mock":
