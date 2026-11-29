@@ -1,0 +1,27 @@
+name: ci
+on: [push, pull_request]
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # requirements.txt is the dependency source (pyproject.toml is Poetry-style, so `uv sync` has nothing to install).
+      - name: Install dependencies
+        run: |
+          uv venv --python 3.12
+          uv pip install -r requirements.txt
+      - name: Lint
+        run: |
+          .venv/bin/black --check app tests
+          .venv/bin/isort --check-only app tests
+          .venv/bin/flake8 app tests
+      - name: Unit tests (tests/integration needs Cassandra, Kafka, Redis and Milvus and is not run here)
+        run: .venv/bin/python -m pytest -q tests/unit
+      - run: docker build -t memory-service .
