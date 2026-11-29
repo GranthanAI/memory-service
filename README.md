@@ -32,3 +32,22 @@ goes when conversation-service publishes `conversation.deleted` for the user's c
 deduped; a failure is retried (the offset is not committed).
 
 Stubs: `proto/billing/` (vendored), `make proto` or `.venv\Scripts\python scripts\gen_billing_proto.py`.
+
+## Docker
+
+`docker build -t memory-service .` (multi-stage, python:3.12-slim, non-root user, healthcheck on `/health`).
+
+The image has **one command**: `uvicorn app.main:app`. The API and all background workers and Kafka consumers (outbox relay,
+memory-update, summary, branch summary, idle compaction, conversation delete, fact, embedding, retry scheduler, billing events) are
+started by the FastAPI lifespan in that same process, exactly as `make run` does; there is no separate worker entry point. So there
+is nothing to run twice: scale by starting more containers (the Kafka consumer groups split the work).
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WEB_CONCURRENCY` | `1` | uvicorn `--workers`; keep at 1 (each worker would start its own gRPC server on 50051 and its own workers) |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | proxies whose `X-Forwarded-*` headers are trusted (set to the gateway / load balancer) |
+| `SENTRY_DSN` | empty | error reporting; nothing is sent without it |
+| `SENTRY_ENVIRONMENT` | `ENVIRONMENT` | environment tag |
+| `SENTRY_RELEASE` | empty | the git sha of the build |
+
+Ports: 8000 (HTTP), 50051 (memory-context gRPC). All other configuration is the `.env` settings above, passed as environment variables.
