@@ -7,14 +7,15 @@ Verifies Cassandra Logged Batch atomicity and post-commit cache invalidation on 
 
 import asyncio
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
-from app.db.session import initialize_db_sessions, close_db_sessions
 from app.db.cassandra import get_session
 from app.db.redis import get_redis_client
-from app.repositories.redis_repository import RedisRepository
+from app.db.session import close_db_sessions, initialize_db_sessions
 from app.repositories.cassandra_repository import CassandraRepository
+from app.repositories.redis_repository import RedisRepository
 from app.services.snapshot_service import SnapshotService
 
 
@@ -44,11 +45,11 @@ def clean_tables():
         "conversation_snapshots",
         "conversation_recent_messages",
         "processed_events",
-        "outbox_jobs"
+        "outbox_jobs",
     ]
     for t in tables:
         session.execute(f"TRUNCATE {t}")
-    
+
     redis_client = get_redis_client()
     run_async(redis_client.flushdb())
     yield
@@ -68,7 +69,7 @@ def test_commit_snapshot_and_outbox_integration(clean_tables):
     conv_id = "conv-snap-service-test"
     user_id = "user-123"
     event_id = f"event-{uuid.uuid4()}"
-    
+
     # 1. Snapshot metadata
     snapshot = {
         "conversation_id": conv_id,
@@ -78,7 +79,7 @@ def test_commit_snapshot_and_outbox_integration(clean_tables):
         "summary_version": 1,
         "fact_version": 1,
         "snapshot_version": 1,
-        "last_summary_msg_id": "msg-0"
+        "last_summary_msg_id": "msg-0",
     }
 
     # 2. Recent Message
@@ -86,7 +87,7 @@ def test_commit_snapshot_and_outbox_integration(clean_tables):
         "message_id": "msg-1",
         "role": "user",
         "content": "Hello, this is a test message.",
-        "created_at": datetime.now(timezone.utc)
+        "created_at": datetime.now(timezone.utc),
     }
 
     outbox_topic = "events.topic"
@@ -98,7 +99,7 @@ def test_commit_snapshot_and_outbox_integration(clean_tables):
         event_id=event_id,
         outbox_topic=outbox_topic,
         outbox_payload=outbox_payload,
-        message=message
+        message=message,
     )
 
     # 4. Assert Snapshot metadata was persisted
@@ -115,10 +116,12 @@ def test_commit_snapshot_and_outbox_integration(clean_tables):
     assert recent_msgs[0]["content"] == "Hello, this is a test message."
 
     # 6. Assert Idempotency registration row was written
-    rows = list(session.execute(
-        "SELECT event_id, conversation_id FROM processed_events WHERE event_id = %s",
-        (event_id,)
-    ))
+    rows = list(
+        session.execute(
+            "SELECT event_id, conversation_id FROM processed_events WHERE event_id = %s",
+            (event_id,),
+        )
+    )
     assert len(rows) == 1
     assert rows[0].event_id == event_id
     assert rows[0].conversation_id == conv_id
@@ -142,18 +145,22 @@ def test_post_commit_invalidation_integration(clean_tables):
 
     async def _test():
         # Pre-populate Redis
-        await redis_repo.set_snapshot({
-            "conversation_id": conv_id,
-            "user_id": "user-999",
-            "message_count": 5,
-            "state": "ACTIVE",
-            "summary_version": 1,
-            "fact_version": 1,
-            "snapshot_version": 1,
-            "updated_at": datetime.now(timezone.utc)
-        })
+        await redis_repo.set_snapshot(
+            {
+                "conversation_id": conv_id,
+                "user_id": "user-999",
+                "message_count": 5,
+                "state": "ACTIVE",
+                "summary_version": 1,
+                "fact_version": 1,
+                "snapshot_version": 1,
+                "updated_at": datetime.now(timezone.utc),
+            }
+        )
         await redis_repo.set_summary(conv_id, "Summary text")
-        await redis_repo.push_recent_message(conv_id, {"message_id": "msg-1", "role": "user", "content": "hello"})
+        await redis_repo.push_recent_message(
+            conv_id, {"message_id": "msg-1", "role": "user", "content": "hello"}
+        )
 
         # Keys should exist in Redis
         assert await redis_client.exists(f"snapshot:{conv_id}") == 1

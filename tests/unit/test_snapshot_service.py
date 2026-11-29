@@ -20,7 +20,7 @@ def test_snapshot_service_initialization_prepares_statements():
     """Verifies that SnapshotService prepares the four required statements upon initialization."""
     mock_session = MagicMock()
     mock_redis_repo = MagicMock()
-    
+
     mock_session.prepare.return_value = "prepared_statement"
 
     service = SnapshotService(mock_session, mock_redis_repo)
@@ -40,13 +40,13 @@ def test_commit_snapshot_and_outbox_constructs_batch():
     """
     mock_session = MagicMock()
     mock_redis_repo = MagicMock()
-    
+
     # Setup prepared statements
     mock_session.prepare.side_effect = [
         "snap_upsert_stmt",
         "recent_msg_stmt",
         "idemp_stmt",
-        "outbox_stmt"
+        "outbox_stmt",
     ]
 
     service = SnapshotService(mock_session, mock_redis_repo)
@@ -60,14 +60,14 @@ def test_commit_snapshot_and_outbox_constructs_batch():
         "summary_version": 1,
         "fact_version": 2,
         "snapshot_version": 1,
-        "last_summary_msg_id": "msg-4"
+        "last_summary_msg_id": "msg-4",
     }
-    
+
     message = {
         "message_id": "msg-5",
         "role": "user",
         "content": "Hello world",
-        "created_at": datetime(2026, 8, 2, 12, 0, 0, tzinfo=timezone.utc)
+        "created_at": datetime(2026, 8, 2, 12, 0, 0, tzinfo=timezone.utc),
     }
 
     event_id = "event-789"
@@ -86,7 +86,7 @@ def test_commit_snapshot_and_outbox_constructs_batch():
             event_id=event_id,
             outbox_topic=outbox_topic,
             outbox_payload=outbox_payload,
-            message=message
+            message=message,
         )
 
         # Verify batch initialization as LOGGED
@@ -94,7 +94,7 @@ def test_commit_snapshot_and_outbox_constructs_batch():
 
         # Verify statements added to batch
         assert mock_batch.add.call_count == 4
-        
+
         # Verify execute was called with batch
         mock_session.execute.assert_called_once_with(mock_batch)
 

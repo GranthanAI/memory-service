@@ -6,32 +6,39 @@ Mocks Graph Service timeouts, exceptions, and verifies concurrent context assemb
 """
 
 import asyncio
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from app.core.config import settings
+import pytest
+
 from app.clients.graph_client import GraphClient
-from app.services.retrieval_service import RetrievalService
+from app.core.config import settings
 from app.services.context_builder import ContextBuilder
+from app.services.retrieval_service import RetrievalService
 
 
 @pytest.fixture
 def mock_retrieval_service():
     """Mocks RetrievalService operations."""
     service = MagicMock(spec=RetrievalService)
-    service.get_or_hydrate_snapshot = AsyncMock(return_value={
-        "conversation_id": "conv-current",
-        "user_id": "user-123",
-        "state": "ACTIVE"
-    })
+    service.get_or_hydrate_snapshot = AsyncMock(
+        return_value={
+            "conversation_id": "conv-current",
+            "user_id": "user-123",
+            "state": "ACTIVE",
+        }
+    )
     service.get_or_hydrate_summary = AsyncMock(return_value="Current context summary")
-    service.get_or_hydrate_recent_messages = AsyncMock(return_value=[
-        {"role": "user", "content": "Hello!"},
-        {"role": "assistant", "content": "Hi there!"}
-    ])
-    service.retrieve_relevant_facts = AsyncMock(return_value=[
-        {"fact_id": "fact-1", "statement": "User likes coffee", "score": 0.85}
-    ])
+    service.get_or_hydrate_recent_messages = AsyncMock(
+        return_value=[
+            {"role": "user", "content": "Hello!"},
+            {"role": "assistant", "content": "Hi there!"},
+        ]
+    )
+    service.retrieve_relevant_facts = AsyncMock(
+        return_value=[
+            {"fact_id": "fact-1", "statement": "User likes coffee", "score": 0.85}
+        ]
+    )
     return service
 
 
@@ -39,9 +46,11 @@ def mock_retrieval_service():
 def mock_graph_client():
     """Mocks GraphClient."""
     client = MagicMock(spec=GraphClient)
-    client.get_ancestors = AsyncMock(return_value=[
-        {"conversation_id": "conv-old-1", "summary": "Old summary content"}
-    ])
+    client.get_ancestors = AsyncMock(
+        return_value=[
+            {"conversation_id": "conv-old-1", "summary": "Old summary content"}
+        ]
+    )
     return client
 
 
@@ -53,7 +62,7 @@ async def test_context_builder_success(mock_retrieval_service, mock_graph_client
     context = await builder.build_context(
         user_id="user-123",
         conversation_id="conv-current",
-        query_vector=[0.1] * settings.VECTOR_DIMENSION
+        query_vector=[0.1] * settings.VECTOR_DIMENSION,
     )
 
     assert context["conversation_id"] == "conv-current"
@@ -63,13 +72,15 @@ async def test_context_builder_success(mock_retrieval_service, mock_graph_client
     assert len(context["parent_summaries"]) == 1
     assert context["parent_summaries"][0]["conversation_id"] == "conv-old-1"
     assert len(context["relevant_facts"]) == 1
-    
+
     assert context["metadata"]["parent_summaries_available"] is True
     assert context["metadata"]["facts_retrieved_count"] == 1
 
 
 @pytest.mark.asyncio
-async def test_context_builder_graph_timeout_fallback(mock_retrieval_service, mock_graph_client):
+async def test_context_builder_graph_timeout_fallback(
+    mock_retrieval_service, mock_graph_client
+):
     """Asserts that Graph Service timeout degrades gracefully without blocking the response."""
     builder = ContextBuilder(mock_retrieval_service, mock_graph_client)
 
@@ -85,7 +96,7 @@ async def test_context_builder_graph_timeout_fallback(mock_retrieval_service, mo
         context = await builder.build_context(
             user_id="user-123",
             conversation_id="conv-current",
-            query_vector=[0.1] * settings.VECTOR_DIMENSION
+            query_vector=[0.1] * settings.VECTOR_DIMENSION,
         )
 
     # Parent summaries must be empty, but rest of context is present
@@ -96,7 +107,9 @@ async def test_context_builder_graph_timeout_fallback(mock_retrieval_service, mo
 
 
 @pytest.mark.asyncio
-async def test_context_builder_graph_exception_fallback(mock_retrieval_service, mock_graph_client):
+async def test_context_builder_graph_exception_fallback(
+    mock_retrieval_service, mock_graph_client
+):
     """Asserts that Graph Service HTTP/connection exceptions degrade gracefully."""
     builder = ContextBuilder(mock_retrieval_service, mock_graph_client)
     mock_graph_client.get_ancestors.side_effect = RuntimeError("Connection refused")
@@ -104,7 +117,7 @@ async def test_context_builder_graph_exception_fallback(mock_retrieval_service, 
     context = await builder.build_context(
         user_id="user-123",
         conversation_id="conv-current",
-        query_vector=[0.1] * settings.VECTOR_DIMENSION
+        query_vector=[0.1] * settings.VECTOR_DIMENSION,
     )
 
     assert context["current_summary"] == "Current context summary"
@@ -119,7 +132,9 @@ async def test_retrieval_service_read_through_cache_miss():
     mock_milvus_repo = MagicMock()
 
     mock_mem_repo.get_snapshot = AsyncMock(return_value={"state": "ACTIVE"})
-    mock_mem_repo.get_recent_messages = AsyncMock(return_value=[{"message_id": "msg-1"}])
+    mock_mem_repo.get_recent_messages = AsyncMock(
+        return_value=[{"message_id": "msg-1"}]
+    )
     mock_mem_repo.get_summary = AsyncMock(return_value="Hydrated summary")
 
     service = RetrievalService(mock_mem_repo, mock_milvus_repo)

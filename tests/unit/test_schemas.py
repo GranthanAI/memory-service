@@ -8,6 +8,7 @@ Asserts that API request contract hides embedding vectors.
 
 from datetime import datetime
 from uuid import uuid4
+
 import pytest
 from pydantic import ValidationError
 
@@ -15,15 +16,15 @@ from app.models.memory import MemoryState
 from app.models.snapshot import ConversationSnapshot
 from app.models.summary import SummaryRecord
 from app.schemas.events import (
+    MemoryEventEnvelope,
     MessageCreatedPayload,
     ResponseCompletedPayload,
-    MemoryEventEnvelope,
 )
 from app.schemas.requests import GetContextRequest
 from app.schemas.responses import (
-    RecentMessageResponse,
     FactResponse,
     MemoryContextResponse,
+    RecentMessageResponse,
 )
 
 

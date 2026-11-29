@@ -5,19 +5,19 @@ gRPC Server wrapper for the internal LLM Service.
 Allows async serve and clean shutdown sequences.
 """
 
-from concurrent import futures
 import logging
+from concurrent import futures
 from typing import Optional
 
 import grpc
 from grpc import aio as grpc_aio
 
+from app.clients.embedding_client import EmbeddingClient
 from app.proto import llm_pb2_grpc, memory_pb2_grpc
 from app.proto.handlers import LLMServiceHandler
 from app.proto.memory_handlers import MemoryContextHandler
 from app.services.context_builder import ContextBuilder
 from app.services.llm_service import LLMService
-from app.clients.embedding_client import EmbeddingClient
 
 logger = logging.getLogger("memory_service.proto.server")
 
@@ -61,8 +61,12 @@ class GRPCServer:
 
         # Register Memory Context Service handler (llm-service's baseline context provider)
         if self.context_builder is not None and self.embedding_client is not None:
-            memory_handler = MemoryContextHandler(self.context_builder, self.embedding_client)
-            memory_pb2_grpc.add_MemoryServiceServicer_to_server(memory_handler, self.server)
+            memory_handler = MemoryContextHandler(
+                self.context_builder, self.embedding_client
+            )
+            memory_pb2_grpc.add_MemoryServiceServicer_to_server(
+                memory_handler, self.server
+            )
         else:
             logger.warning(
                 "ContextBuilder/EmbeddingClient not provided — Memory Context Service gRPC "

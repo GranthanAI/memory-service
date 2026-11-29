@@ -7,15 +7,20 @@ from typing import Any, Dict, Optional
 
 # Async-safe context variables for trace metadata
 var_trace_id: ContextVar[Optional[str]] = ContextVar("trace_id", default=None)
-var_conversation_id: ContextVar[Optional[str]] = ContextVar("conversation_id", default=None)
+var_conversation_id: ContextVar[Optional[str]] = ContextVar(
+    "conversation_id", default=None
+)
 var_event_id: ContextVar[Optional[str]] = ContextVar("event_id", default=None)
-var_summary_version: ContextVar[Optional[int]] = ContextVar("summary_version", default=None)
+var_summary_version: ContextVar[Optional[int]] = ContextVar(
+    "summary_version", default=None
+)
+
 
 def set_log_context(
     trace_id: Optional[str] = None,
     conversation_id: Optional[str] = None,
     event_id: Optional[str] = None,
-    summary_version: Optional[int] = None
+    summary_version: Optional[int] = None,
 ) -> None:
     """
     Sets trace context variables for the current execution context.
@@ -29,6 +34,7 @@ def set_log_context(
     if summary_version is not None:
         var_summary_version.set(summary_version)
 
+
 def clear_log_context() -> None:
     """
     Clears all context variables for the current execution context.
@@ -38,10 +44,12 @@ def clear_log_context() -> None:
     var_event_id.set(None)
     var_summary_version.set(None)
 
+
 class ContextFilter(logging.Filter):
     """
     Logging filter that injects async-safe trace context variables into the LogRecord.
     """
+
     def filter(self, record: logging.LogRecord) -> bool:
         record.trace_id = var_trace_id.get()
         record.conversation_id = var_conversation_id.get()
@@ -49,10 +57,12 @@ class ContextFilter(logging.Filter):
         record.summary_version = var_summary_version.get()
         return True
 
+
 class JSONFormatter(logging.Formatter):
     """
     Formatter that outputs logs in JSON format with injected trace contexts.
     """
+
     def format(self, record: logging.LogRecord) -> str:
         log_data: Dict[str, Any] = {
             "timestamp": self.formatTime(record, self.datefmt),
@@ -61,7 +71,7 @@ class JSONFormatter(logging.Formatter):
             "logger": record.name,
             "file": f"{record.pathname}:{record.lineno}",
         }
-        
+
         # Inject metadata if present
         if getattr(record, "trace_id", None):
             log_data["trace_id"] = record.trace_id
@@ -78,10 +88,12 @@ class JSONFormatter(logging.Formatter):
 
         return json.dumps(log_data)
 
+
 class ConsoleFormatter(logging.Formatter):
     """
     Human-readable console formatter for local development, with colored trace prefixes.
     """
+
     def format(self, record: logging.LogRecord) -> str:
         # Resolve trace elements
         trace_id = getattr(record, "trace_id", None) or "-"
@@ -90,22 +102,23 @@ class ConsoleFormatter(logging.Formatter):
         summary_ver = getattr(record, "summary_version", None) or "-"
 
         trace_prefix = f"[{trace_id}][{conversation_id}][{event_id}][v{summary_ver}]"
-        
+
         timestamp = self.formatTime(record, "%Y-%m-%d %H:%M:%S")
         log_message = f"{timestamp} [{record.levelname}] {trace_prefix} {record.name}: {record.getMessage()}"
-        
+
         if record.exc_info:
             log_message += f"\n{self.formatException(record.exc_info)}"
-            
+
         return log_message
+
 
 def setup_logging(debug_mode: bool = False) -> None:
     """
-    Configures root logging. Switches formatter between JSON (production) 
+    Configures root logging. Switches formatter between JSON (production)
     and Console (development) based on debug mode parameters.
     """
     root_logger = logging.getLogger()
-    
+
     # Clean previous handlers
     for handler in root_logger.handlers[:]:
         root_logger.removeHandler(handler)

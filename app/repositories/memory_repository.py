@@ -20,7 +20,9 @@ class MemoryRepository:
     read-through caching and write-through updates for snapshots, summaries, and messages.
     """
 
-    def __init__(self, cassandra_repo: CassandraRepository, redis_repo: RedisRepository):
+    def __init__(
+        self, cassandra_repo: CassandraRepository, redis_repo: RedisRepository
+    ):
         self.cassandra_repo = cassandra_repo
         self.redis_repo = redis_repo
 
@@ -34,7 +36,9 @@ class MemoryRepository:
         if snapshot:
             return snapshot
 
-        logger.debug(f"Redis cache miss for snapshot {conversation_id}. Fetching from Cassandra.")
+        logger.debug(
+            f"Redis cache miss for snapshot {conversation_id}. Fetching from Cassandra."
+        )
         snapshot = self.cassandra_repo.get_snapshot(conversation_id)
         if snapshot:
             await self.redis_repo.set_snapshot(snapshot)
@@ -48,24 +52,33 @@ class MemoryRepository:
         await self.redis_repo.set_snapshot(snapshot)
 
     async def update_snapshot_summary_fields(
-        self, conversation_id: str, summary_version: int, last_summary_msg_id: Optional[str]
+        self,
+        conversation_id: str,
+        summary_version: int,
+        last_summary_msg_id: Optional[str],
     ) -> None:
         """Column-scoped write of the committed summary's version/watermark; the cached snapshot is evicted so the
         next read sees the counters as stored (never a stale copy)."""
-        self.cassandra_repo.update_snapshot_summary_fields(conversation_id, summary_version, last_summary_msg_id)
+        self.cassandra_repo.update_snapshot_summary_fields(
+            conversation_id, summary_version, last_summary_msg_id
+        )
         await self.redis_repo.invalidate_conversation(conversation_id)
 
     async def transition_snapshot_state(
         self, conversation_id: str, state: str, new_version: int, expected_version: int
     ) -> bool:
         """Compare-and-set of the state column. True when applied; the cache is evicted either way."""
-        applied = self.cassandra_repo.update_snapshot_state_if_current(conversation_id, state, new_version, expected_version)
+        applied = self.cassandra_repo.update_snapshot_state_if_current(
+            conversation_id, state, new_version, expected_version
+        )
         await self.redis_repo.invalidate_conversation(conversation_id)
         return applied
 
     # ─── Summary Operations ──────────────────────────────────────────────────
 
-    async def get_summary_record(self, conversation_id: str) -> Optional[Dict[str, Any]]:
+    async def get_summary_record(
+        self, conversation_id: str
+    ) -> Optional[Dict[str, Any]]:
         """Summary text, version and watermark as ONE object, from one source.
 
         The cache entry holds all of them together, so a reader can never combine the text of one version with the
@@ -94,7 +107,9 @@ class MemoryRepository:
         if summary_text:
             return summary_text
 
-        logger.debug(f"Redis cache miss for summary {conversation_id}. Fetching from Cassandra.")
+        logger.debug(
+            f"Redis cache miss for summary {conversation_id}. Fetching from Cassandra."
+        )
         summary = self.cassandra_repo.get_summary(conversation_id)
         if summary:
             summary_text = summary["summary_text"]
@@ -108,13 +123,14 @@ class MemoryRepository:
         """
         self.cassandra_repo.upsert_summary(summary_record)
         await self.redis_repo.set_summary(
-            summary_record["conversation_id"],
-            summary_record["summary_text"]
+            summary_record["conversation_id"], summary_record["summary_text"]
         )
 
     # ─── Recent Messages Operations ──────────────────────────────────────────
 
-    async def get_recent_messages(self, conversation_id: str, limit: int = 20) -> List[Dict[str, Any]]:
+    async def get_recent_messages(
+        self, conversation_id: str, limit: int = 20
+    ) -> List[Dict[str, Any]]:
         """
         Reads the recent messages sliding window from Redis, falling back to Cassandra
         and backfilling the sliding list on cache miss.
@@ -124,14 +140,18 @@ class MemoryRepository:
             # Redis stores them in order: newest first. Limit if needed.
             return messages[:limit]
 
-        logger.debug(f"Redis cache miss for recent messages {conversation_id}. Fetching from Cassandra.")
+        logger.debug(
+            f"Redis cache miss for recent messages {conversation_id}. Fetching from Cassandra."
+        )
         messages = self.cassandra_repo.get_recent_messages(conversation_id, limit=limit)
         if messages:
             # Re-hydrate the Redis sliding list cache using Cassandra's records
             await self.redis_repo.set_recent_messages(conversation_id, messages)
         return messages
 
-    async def append_recent_message(self, conversation_id: str, message: Dict[str, Any]) -> None:
+    async def append_recent_message(
+        self, conversation_id: str, message: Dict[str, Any]
+    ) -> None:
         """
         Appends a message to Cassandra durable backup and pushes it to Redis sliding list.
         """

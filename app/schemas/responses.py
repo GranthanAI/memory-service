@@ -6,6 +6,7 @@ Pydantic schemas for validated HTTP API responses.
 
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field
 
 
@@ -13,6 +14,7 @@ class RecentMessageResponse(BaseModel):
     """
     Durable sliding message window item representation.
     """
+
     message_id: str = Field(..., description="Message UUID")
     role: str = Field(..., description="Role of author ('user', 'assistant', 'system')")
     content: str = Field(..., description="Message text content")
@@ -23,8 +25,11 @@ class FactResponse(BaseModel):
     """
     Durable user fact representation.
     """
+
     fact_id: str = Field(..., description="Unique fact UUID string")
-    category: str = Field(..., description="Fact category (e.g. preferences, habits, etc.)")
+    category: str = Field(
+        ..., description="Fact category (e.g. preferences, habits, etc.)"
+    )
     statement: str = Field(..., description="Deduplicated fact statement text")
     importance: float = Field(..., description="Fact importance score")
     updated_at: datetime = Field(..., description="Fact update timestamp")
@@ -35,6 +40,7 @@ class MemoryContextResponse(BaseModel):
     Response schema for the compiled retrieval context payload.
     Exposes structured content from all three memory layers.
     """
+
     short_term: List[RecentMessageResponse] = Field(
         ..., description="Recent sliding message window"
     )

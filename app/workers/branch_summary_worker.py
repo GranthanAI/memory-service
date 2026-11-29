@@ -15,6 +15,7 @@ A failure is never dropped silently: it is recorded in retry_jobs (job type "bra
 original event to the branch-summary retry topic, which this worker also consumes) and becomes a FAILED dead-letter record after
 the attempt limit. If even that record cannot be written the offset is not committed and the consumer rewinds.
 """
+
 import asyncio
 import json
 import logging
@@ -37,8 +38,14 @@ JOB_TYPE = "branch_summary"
 
 
 class BranchSummaryWorker:
-    def __init__(self, memory_repo, cassandra_repo, scheduler=None,
-                 bootstrap_servers: str = settings.KAFKA_BOOTSTRAP_SERVERS, group_id: str = "branch-summary-worker-group"):
+    def __init__(
+        self,
+        memory_repo,
+        cassandra_repo,
+        scheduler=None,
+        bootstrap_servers: str = settings.KAFKA_BOOTSTRAP_SERVERS,
+        group_id: str = "branch-summary-worker-group",
+    ):
         self.memory_repo = memory_repo
         self.cassandra_repo = cassandra_repo
         self.scheduler = scheduler
@@ -57,32 +64,64 @@ class BranchSummaryWorker:
             return "not_a_branch"
         snapshot = await self.memory_repo.get_snapshot(str(parent))
         if snapshot and user_id and snapshot.get("user_id") not in (None, user_id):
-            return "skipped"                                        # never act on someone else's conversation
-        candidates = ContextBuilder._summary_candidates(self.cassandra_repo, str(parent))
-        valid = [c for c in candidates if (c.get("summary_text") or "").strip()
-                 and summary_valid_at_branch(c.get("through_message_id"), upto, c.get("through_created_at"))]
-        if any(str(c.get("through_message_id") or "").lower() == str(upto).lower() for c in valid):
+            return "skipped"  # never act on someone else's conversation
+        candidates = ContextBuilder._summary_candidates(
+            self.cassandra_repo, str(parent)
+        )
+        valid = [
+            c
+            for c in candidates
+            if (c.get("summary_text") or "").strip()
+            and summary_valid_at_branch(
+                c.get("through_message_id"), upto, c.get("through_created_at")
+            )
+        ]
+        if any(
+            str(c.get("through_message_id") or "").lower() == str(upto).lower()
+            for c in valid
+        ):
             return "present"
         current = candidates[0] if candidates else None
-        past_branch = bool(current and (current.get("summary_text") or "").strip() and not summary_valid_at_branch(
-            current.get("through_message_id"), upto, current.get("through_created_at")))
+        past_branch = bool(
+            current
+            and (current.get("summary_text") or "").strip()
+            and not summary_valid_at_branch(
+                current.get("through_message_id"),
+                upto,
+                current.get("through_created_at"),
+            )
+        )
         if past_branch and not valid:
             return "unavailable"
         if self.scheduler is not None and not await self.scheduler.claim(str(parent)):
-            return "skipped"                                        # a summary job for the parent is already in flight
-        self.cassandra_repo.insert_outbox_job({
-            "status": "PENDING", "created_at": datetime.now(timezone.utc), "job_id": uuid.uuid4(),
-            "topic": settings.KAFKA_SUMMARY_TOPIC, "conversation_id": str(parent),
-            "payload": json.dumps({"conversation_id": str(parent), "user_id": user_id or (snapshot or {}).get("user_id"),
-                                   "version": int((current or {}).get("summary_version") or 0),
-                                   "reason": "branch", "upto_message_id": str(upto)}),
-            "attempt_count": 0})
+            return "skipped"  # a summary job for the parent is already in flight
+        self.cassandra_repo.insert_outbox_job(
+            {
+                "status": "PENDING",
+                "created_at": datetime.now(timezone.utc),
+                "job_id": uuid.uuid4(),
+                "topic": settings.KAFKA_SUMMARY_TOPIC,
+                "conversation_id": str(parent),
+                "payload": json.dumps(
+                    {
+                        "conversation_id": str(parent),
+                        "user_id": user_id or (snapshot or {}).get("user_id"),
+                        "version": int((current or {}).get("summary_version") or 0),
+                        "reason": "branch",
+                        "upto_message_id": str(upto),
+                    }
+                ),
+                "attempt_count": 0,
+            }
+        )
         return "requested"
 
     async def process(self, raw: bytes) -> str:
         """Handles one event; raises on failure (the caller records it for retry)."""
         envelope = json.loads(raw.decode("utf-8"))
-        payload = envelope.get("payload", envelope) if isinstance(envelope, dict) else {}
+        payload = (
+            envelope.get("payload", envelope) if isinstance(envelope, dict) else {}
+        )
         outcome = await self.ensure_branch_summary(payload)
         BRANCH_SUMMARY_RESULTS.labels(outcome=outcome).inc()
         return outcome
@@ -92,7 +131,9 @@ class BranchSummaryWorker:
         try:
             return await self.process(raw)
         except Exception as exc:
-            logger.warning("branch summary check failed (%s: %s)", type(exc).__name__, exc)
+            logger.warning(
+                "branch summary check failed (%s: %s)", type(exc).__name__, exc
+            )
             BRANCH_SUMMARY_RESULTS.labels(outcome="error").inc()
             return "error"
 
@@ -103,17 +144,26 @@ class BranchSummaryWorker:
             await self.process(msg.value)
             return True
         except Exception as exc:
-            logger.warning("branch summary check failed (%s: %s); recording for retry", type(exc).__name__, exc)
+            logger.warning(
+                "branch summary check failed (%s: %s); recording for retry",
+                type(exc).__name__,
+                exc,
+            )
             try:
                 payload = json.loads(msg.value.decode("utf-8"))
             except Exception:
                 payload = None
             try:
-                outcome = schedule_retry_or_park(self.cassandra_repo, JOB_TYPE, payload, msg.value, exc)
+                outcome = schedule_retry_or_park(
+                    self.cassandra_repo, JOB_TYPE, payload, msg.value, exc
+                )
                 BRANCH_SUMMARY_RESULTS.labels(outcome=outcome).inc()
                 return True
             except Exception as record_exc:
-                logger.error("could not record the failure (%s); rewinding", type(record_exc).__name__)
+                logger.error(
+                    "could not record the failure (%s); rewinding",
+                    type(record_exc).__name__,
+                )
                 try:
                     self._consumer.seek(tp, msg.offset)
                 except Exception:
@@ -123,7 +173,8 @@ class BranchSummaryWorker:
 
     async def start(self) -> None:
         self._consumer = AIOKafkaConsumer(
-            CONVERSATION_CREATED, settings.KAFKA_BRANCH_SUMMARY_RETRY_TOPIC,
+            CONVERSATION_CREATED,
+            settings.KAFKA_BRANCH_SUMMARY_RETRY_TOPIC,
             bootstrap_servers=self.bootstrap_servers,
             group_id=self.group_id,
             enable_auto_commit=False,

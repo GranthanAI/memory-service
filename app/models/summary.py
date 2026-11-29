@@ -13,6 +13,7 @@ class SummaryRecord:
     """
     Represents an AI-generated conversation summary at a specific version point.
     """
+
     conversation_id: str
     summary_text: str
     summary_version: int

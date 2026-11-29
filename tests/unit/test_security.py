@@ -11,15 +11,16 @@ Verifies:
   - FastAPI verify_service_auth dependency verification.
 """
 
-from app.core.config import settings
 import time
+
 import pytest
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 
+from app.core.config import settings
 from app.core.security import (
-    base64url_encode,
     base64url_decode,
+    base64url_encode,
     generate_jwt,
     verify_jwt,
     verify_service_auth,
@@ -39,10 +40,10 @@ def test_generate_and_verify_jwt_success():
     """Verify that a generated JWT is successfully decoded and matches the payload."""
     payload = {"sub": "test-service", "iss": "graphgpt"}
     secret = "my-secret-key"
-    
+
     token = generate_jwt(payload, secret, expires_in=60)
     decoded = verify_jwt(token, secret)
-    
+
     assert decoded is not None
     assert decoded["sub"] == "test-service"
     assert decoded["iss"] == "graphgpt"
@@ -53,12 +54,12 @@ def test_verify_jwt_invalid_signature():
     """Verify that an altered signature or wrong secret returns None."""
     payload = {"sub": "test-service"}
     secret = "correct-secret"
-    
+
     token = generate_jwt(payload, secret)
-    
+
     # 1. Decode with wrong secret
     assert verify_jwt(token, "wrong-secret") is None
-    
+
     # 2. Alter payload segment slightly
     parts = token.split(".")
     altered_payload = parts[1][:-1] + ("A" if parts[1][-1] != "A" else "B")
@@ -70,7 +71,7 @@ def test_verify_jwt_expired():
     """Verify that expired JWT tokens are rejected."""
     payload = {"sub": "test-service"}
     secret = "secret"
-    
+
     # Generate token with negative expiry (already expired)
     token = generate_jwt(payload, secret, expires_in=-10)
     assert verify_jwt(token, secret) is None
@@ -89,9 +90,11 @@ async def test_verify_service_auth_api_key():
 @pytest.mark.asyncio
 async def test_verify_service_auth_jwt():
     """Verify that verify_service_auth permits valid bearer JWT tokens."""
-    token = generate_jwt({"sub": "conversation-service"}, secret_key="graphgpt-jwt-secret")
+    token = generate_jwt(
+        {"sub": "conversation-service"}, secret_key="graphgpt-jwt-secret"
+    )
     credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
-    
+
     res = await verify_service_auth(api_key=None, bearer=credentials)
     assert res["method"] == "jwt"
     assert res["identity"] == "conversation-service"
@@ -103,7 +106,7 @@ async def test_verify_service_auth_unauthorized():
     with pytest.raises(HTTPException) as exc:
         await verify_service_auth(api_key="invalid-key", bearer=None)
     assert exc.value.status_code == 401
-    
+
     with pytest.raises(HTTPException) as exc:
         await verify_service_auth(api_key=None, bearer=None)
     assert exc.value.status_code == 401

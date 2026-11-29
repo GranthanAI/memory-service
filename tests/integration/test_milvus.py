@@ -8,12 +8,13 @@ Cosine similarity searches, and deletions.
 
 import asyncio
 import time
+
 import pytest
 from pymilvus import utility
 
-from app.db.session import initialize_db_sessions, close_db_sessions
-from app.repositories.milvus_repository import MilvusRepository
 from app.core.config import settings
+from app.db.session import close_db_sessions, initialize_db_sessions
+from app.repositories.milvus_repository import MilvusRepository
 
 
 def run_async(coro):
@@ -58,7 +59,7 @@ def test_milvus_lifecycle_integration(clean_collection):
     # vector2 is orthogonal (cosine similarity ~0.0)
     vector1 = [1.0] + [0.0] * (settings.VECTOR_DIMENSION - 1)
     vector2 = [0.0, 1.0] + [0.0] * (settings.VECTOR_DIMENSION - 2)
-    
+
     rec_user1_pref = {
         "fact_id": "fact-1",
         "user_id": "user-1",
@@ -69,7 +70,7 @@ def test_milvus_lifecycle_integration(clean_collection):
         "fact_version": 1,
         "embedding_ver": "v1.0",
         "created_at": time.time(),
-        "vector": vector1
+        "vector": vector1,
     }
 
     rec_user1_work = {
@@ -82,7 +83,7 @@ def test_milvus_lifecycle_integration(clean_collection):
         "fact_version": 1,
         "embedding_ver": "v1.0",
         "created_at": time.time(),
-        "vector": vector1
+        "vector": vector1,
     }
 
     rec_user2 = {
@@ -95,7 +96,7 @@ def test_milvus_lifecycle_integration(clean_collection):
         "fact_version": 1,
         "embedding_ver": "v1.0",
         "created_at": time.time(),
-        "vector": vector2
+        "vector": vector2,
     }
 
     # 2. Insert records
@@ -112,7 +113,7 @@ def test_milvus_lifecycle_integration(clean_collection):
         user_id="user-1",
         query_vector=search_vector,
         limit=5,
-        consistency_level="Strong"
+        consistency_level="Strong",
     )
 
     # Search should only return user-1's facts (fact-1, fact-2), excluding user-2's fact-3
@@ -131,7 +132,7 @@ def test_milvus_lifecycle_integration(clean_collection):
         query_vector=search_vector,
         limit=5,
         category="work",
-        consistency_level="Strong"
+        consistency_level="Strong",
     )
     assert len(hits_category) == 1
     assert hits_category[0]["fact_id"] == "fact-2"
@@ -142,7 +143,7 @@ def test_milvus_lifecycle_integration(clean_collection):
         user_id="user-1",
         query_vector=search_vector,
         limit=5,
-        consistency_level="Strong"
+        consistency_level="Strong",
     )
     assert len(hits_after_del) == 1
     assert hits_after_del[0]["fact_id"] == "fact-2"
@@ -153,7 +154,7 @@ def test_milvus_lifecycle_integration(clean_collection):
         user_id="user-1",
         query_vector=search_vector,
         limit=5,
-        consistency_level="Strong"
+        consistency_level="Strong",
     )
     assert len(hits_after_user_del) == 0
 
@@ -162,7 +163,7 @@ def test_milvus_lifecycle_integration(clean_collection):
         user_id="user-2",
         query_vector=[0.0, 1.0] + [0.0] * (settings.VECTOR_DIMENSION - 2),
         limit=5,
-        consistency_level="Strong"
+        consistency_level="Strong",
     )
     assert len(hits_user2) == 1
     assert hits_user2[0]["fact_id"] == "fact-3"

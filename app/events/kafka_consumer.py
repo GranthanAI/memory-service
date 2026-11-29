@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 from typing import List, Optional
+
 from aiokafka import AIOKafkaConsumer
 
 from app.core.config import settings
@@ -28,7 +29,7 @@ class KafkaEventConsumer:
         dispatcher: EventDispatcher,
         bootstrap_servers: str = settings.KAFKA_BOOTSTRAP_SERVERS,
         group_id: str = settings.KAFKA_GROUP_ID,
-        topics: Optional[List[str]] = None
+        topics: Optional[List[str]] = None,
     ):
         self.dispatcher = dispatcher
         self.bootstrap_servers = bootstrap_servers
@@ -40,7 +41,9 @@ class KafkaEventConsumer:
 
     async def start(self) -> None:
         """Initializes and runs the consumer polling loop."""
-        logger.info(f"Initializing Kafka Consumer: topics={self.topics}, group={self.group_id}")
+        logger.info(
+            f"Initializing Kafka Consumer: topics={self.topics}, group={self.group_id}"
+        )
         try:
             self._consumer = AIOKafkaConsumer(
                 *self.topics,
@@ -48,7 +51,7 @@ class KafkaEventConsumer:
                 group_id=self.group_id,
                 enable_auto_commit=False,  # Enforce manual offset commits
                 session_timeout_ms=settings.KAFKA_SESSION_TIMEOUT_MS,
-                max_poll_interval_ms=settings.KAFKA_MAX_POLL_INTERVAL_MS
+                max_poll_interval_ms=settings.KAFKA_MAX_POLL_INTERVAL_MS,
             )
             await self._consumer.start()
             self.is_running = True
@@ -80,7 +83,9 @@ class KafkaEventConsumer:
                             )
                             # Do not stall on deserialization/payload errors.
                             # Standard Cassandra/network connection issues will raise out of consumer loop.
-                            if isinstance(e, (json.JSONDecodeError, KeyError, ValueError)):
+                            if isinstance(
+                                e, (json.JSONDecodeError, KeyError, ValueError)
+                            ):
                                 continue
                             raise e
 
@@ -104,7 +109,9 @@ class KafkaEventConsumer:
                 await asyncio.wait_for(asyncio.shield(self._task), timeout=10.0)
                 logger.info("Kafka Consumer loop exited cleanly.")
             except asyncio.TimeoutError:
-                logger.warning("Graceful shutdown timed out. Forcefully cancelling Kafka Consumer loop.")
+                logger.warning(
+                    "Graceful shutdown timed out. Forcefully cancelling Kafka Consumer loop."
+                )
                 self._task.cancel()
                 try:
                     await self._task

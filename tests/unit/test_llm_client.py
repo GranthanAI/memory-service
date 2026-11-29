@@ -22,14 +22,14 @@ def mock_grpc_insecure_channel():
     """Mocks the insecure_channel creation function."""
     with patch("app.clients.llm_client.grpc_aio.insecure_channel") as mock_insecure:
         channels = []
-        
+
         def create_mock(*args, **kwargs):
             ch = MagicMock()
             ch.get_state = MagicMock(return_value=grpc.ChannelConnectivity.READY)
             ch.close = AsyncMock()
             channels.append(ch)
             return ch
-            
+
         mock_insecure.side_effect = create_mock
         yield mock_insecure, channels
 
@@ -39,7 +39,7 @@ async def test_grpc_pool_initialization_and_routing(mock_grpc_insecure_channel):
     """Asserts that connection pool creates target size channels and uses round-robin routing."""
     mock_insecure, channels = mock_grpc_insecure_channel
     pool = AsyncGRPCConnectionPool(target="localhost:50051", pool_size=3)
-    
+
     await pool.connect()
     assert len(channels) == 3
     assert len(pool._channels) == 3
@@ -62,12 +62,12 @@ async def test_grpc_pool_initialization_and_routing(mock_grpc_insecure_channel):
 async def test_grpc_pool_health_check_replacement(mock_grpc_insecure_channel):
     """Verifies that channels in TRANSIENT_FAILURE are replaced during health checks."""
     mock_insecure, channels = mock_grpc_insecure_channel
-    
+
     # Temporarily speed up health check interval for testing
     with patch.object(settings, "GRPC_HEALTH_CHECK_INTERVAL_SECONDS", 0.05):
         pool = AsyncGRPCConnectionPool(target="localhost:50051", pool_size=2)
         await pool.connect()
-        
+
         # Keep track of original channels
         orig_ch1 = pool._channels[0]
         orig_ch2 = pool._channels[1]
@@ -107,13 +107,15 @@ async def test_circuit_breaker_flow(mock_grpc_insecure_channel):
     assert llm_client.state == "CLOSED"
 
     # Configure small breaker thresholds for fast tests
-    with patch.object(settings, "CB_FAILURE_THRESHOLD", 2), \
-         patch.object(settings, "CB_RECOVERY_TIMEOUT_SECONDS", 0.1), \
-         patch.object(settings, "CB_HALF_OPEN_LIMIT", 2):
+    with (
+        patch.object(settings, "CB_FAILURE_THRESHOLD", 2),
+        patch.object(settings, "CB_RECOVERY_TIMEOUT_SECONDS", 0.1),
+        patch.object(settings, "CB_HALF_OPEN_LIMIT", 2),
+    ):
 
         # 2. Trigger failures to trip the breaker
         stub_mock.side_effect = Exception("gRPC timeout error")
-        
+
         with pytest.raises(Exception, match="gRPC timeout error"):
             await llm_client.call_with_circuit_breaker(stub_mock)
         assert llm_client.failures == 1
@@ -130,7 +132,7 @@ async def test_circuit_breaker_flow(mock_grpc_insecure_channel):
 
         # 4. Wait for recovery timeout to transition to HALF_OPEN
         await asyncio.sleep(0.12)
-        
+
         # Configure stub back to success
         stub_mock.side_effect = None
         stub_mock.return_value = "response-recovered"
@@ -156,12 +158,12 @@ async def test_circuit_breaker_flow(mock_grpc_insecure_channel):
         assert llm_client.state == "OPEN"
 
         await asyncio.sleep(0.12)  # Wait for recovery
-        
+
         # First probe in HALF_OPEN fails
         stub_mock.side_effect = Exception("probe-failed")
         with pytest.raises(Exception, match="probe-failed"):
             await llm_client.call_with_circuit_breaker(stub_mock)
-            
+
         # Breaker should immediately trip back to OPEN (failures reset count doesn't delay it)
         assert llm_client.state == "OPEN"
 

@@ -36,7 +36,9 @@ def base64url_decode(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + padding)
 
 
-def generate_jwt(payload: Dict[str, Any], secret_key: str, expires_in: int = 3600) -> str:
+def generate_jwt(
+    payload: Dict[str, Any], secret_key: str, expires_in: int = 3600
+) -> str:
     """
     Generates a signed HS256 JWT token using standard Python libraries.
     """
@@ -49,9 +51,7 @@ def generate_jwt(payload: Dict[str, Any], secret_key: str, expires_in: int = 360
 
     parts = base64url_encode(header_json) + "." + base64url_encode(payload_json)
     signature = hmac.new(
-        secret_key.encode("utf-8"),
-        parts.encode("utf-8"),
-        hashlib.sha256
+        secret_key.encode("utf-8"), parts.encode("utf-8"), hashlib.sha256
     ).digest()
 
     return parts + "." + base64url_encode(signature)
@@ -66,29 +66,27 @@ def verify_jwt(token: str, secret_key: str) -> Optional[Dict[str, Any]]:
         parts = token.split(".")
         if len(parts) != 3:
             return None
-        
+
         header_segment, payload_segment, signature_segment = parts
-        
+
         # 1. Re-calculate signature to verify payload integrity
         signing_input = (header_segment + "." + payload_segment).encode("utf-8")
         expected_sig = hmac.new(
-            secret_key.encode("utf-8"),
-            signing_input,
-            hashlib.sha256
+            secret_key.encode("utf-8"), signing_input, hashlib.sha256
         ).digest()
         actual_sig = base64url_decode(signature_segment)
-        
+
         if not hmac.compare_digest(expected_sig, actual_sig):
             logger.warning("JWT validation failed: signature mismatch")
             return None
-            
+
         # 2. Decode payload and check expiration
         payload = json.loads(base64url_decode(payload_segment).decode("utf-8"))
         exp = payload.get("exp")
         if exp and exp < time.time():
             logger.warning("JWT validation failed: token has expired")
             return None
-            
+
         return payload
     except Exception as e:
         logger.error(f"Error parsing/validating JWT token: {e}")
@@ -112,14 +110,19 @@ async def verify_service_auth(
     if bearer:
         payload = verify_jwt(bearer.credentials, settings.JWT_SECRET_KEY)
         if payload:
-            return {"method": "jwt", "payload": payload, "identity": payload.get("sub", "unknown")}
+            return {
+                "method": "jwt",
+                "payload": payload,
+                "identity": payload.get("sub", "unknown"),
+            }
 
-    logger.warning("Service-to-service authentication request failed: missing or invalid credentials")
+    logger.warning(
+        "Service-to-service authentication request failed: missing or invalid credentials"
+    )
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Unauthorized service access. Provide a valid X-API-Key or Bearer token.",
     )
-
 
 
 def verify_user_access_token(token: str) -> Optional[str]:
@@ -139,8 +142,11 @@ def verify_user_access_token(token: str) -> Optional[str]:
         header = json.loads(base64url_decode(header_segment).decode("utf-8"))
         if header.get("alg") != "HS256":
             return None
-        expected = hmac.new(secret.encode("utf-8"), f"{header_segment}.{payload_segment}".encode("utf-8"),
-                            hashlib.sha256).digest()
+        expected = hmac.new(
+            secret.encode("utf-8"),
+            f"{header_segment}.{payload_segment}".encode("utf-8"),
+            hashlib.sha256,
+        ).digest()
         if not hmac.compare_digest(expected, base64url_decode(signature_segment)):
             return None
         payload = json.loads(base64url_decode(payload_segment).decode("utf-8"))

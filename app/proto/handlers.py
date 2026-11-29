@@ -6,14 +6,14 @@ Delegates calls to LLMService facade.
 """
 
 import logging
-
 import uuid
+
 import grpc
 
+from app.core.logging import clear_log_context, set_log_context
 from app.proto import llm_pb2, llm_pb2_grpc
-from app.schemas.llm import LLMMessage, FactExtractRequest, SummarizeRequest
+from app.schemas.llm import FactExtractRequest, LLMMessage, SummarizeRequest
 from app.services.llm_service import LLMService
-from app.core.logging import set_log_context, clear_log_context
 
 logger = logging.getLogger("memory_service.proto.handlers")
 
@@ -29,7 +29,7 @@ class LLMServiceHandler(llm_pb2_grpc.LLMServiceServicer):
 
     async def Summarize(self, request, context):
         trace_id = None
-        for key, val in (context.invocation_metadata() or []):
+        for key, val in context.invocation_metadata() or []:
             if key.lower() in ("x-trace-id", "x-request-id"):
                 trace_id = val
                 break
@@ -65,7 +65,7 @@ class LLMServiceHandler(llm_pb2_grpc.LLMServiceServicer):
 
     async def ExtractFacts(self, request, context):
         trace_id = None
-        for key, val in (context.invocation_metadata() or []):
+        for key, val in context.invocation_metadata() or []:
             if key.lower() in ("x-trace-id", "x-request-id"):
                 trace_id = val
                 break

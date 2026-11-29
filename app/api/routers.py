@@ -13,7 +13,7 @@ Route map:
 
 from fastapi import APIRouter
 
-from app.api.internal import health, memory, llm
+from app.api.internal import health, llm, memory
 
 # Top-level internal router — all routes are service-internal (not public)
 api_router = APIRouter(prefix="/internal")

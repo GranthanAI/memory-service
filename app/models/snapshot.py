@@ -18,6 +18,7 @@ class ConversationSnapshot:
     Does NOT contain recent_messages payload.
     Recent message sliding window is managed separately in Redis and Cassandra.
     """
+
     conversation_id: str
     user_id: str
     message_count: int

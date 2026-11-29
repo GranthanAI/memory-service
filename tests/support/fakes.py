@@ -21,8 +21,12 @@ def at(n: int) -> datetime:
 
 def msg(n: int, role: str = "user", content: Optional[str] = None) -> Dict[str, Any]:
     """Message number n: ids and timestamps grow with n, so n is its chronological position."""
-    return {"message_id": f"m{n:04d}", "role": role, "content": content if content is not None else f"message {n}",
-            "created_at": at(n)}
+    return {
+        "message_id": f"m{n:04d}",
+        "role": role,
+        "content": content if content is not None else f"message {n}",
+        "created_at": at(n),
+    }
 
 
 class FakeRedis:
@@ -59,7 +63,7 @@ class FakeRedis:
 
     async def lrange(self, key, start, end):
         data = self.lists.get(key, [])
-        return list(data[start:] if end == -1 else data[start:end + 1])
+        return list(data[start:] if end == -1 else data[start : end + 1])
 
     async def hgetall(self, key):
         return dict(self.hashes.get(key, {}))
@@ -106,13 +110,15 @@ class _Pipe:
                 self.r.lists.setdefault(op[1], []).extend(op[2])
             elif kind == "ltrim":
                 lst = self.r.lists.get(op[1], [])
-                self.r.lists[op[1]] = lst[op[2]:op[3] + 1]
+                self.r.lists[op[1]] = lst[op[2] : op[3] + 1]
             elif kind == "expire":
                 self.r.expiry[op[1]] = op[2]
             elif kind == "delete":
                 self.r.lists.pop(op[1], None)
             elif kind == "hset":
-                self.r.hashes.setdefault(op[1], {}).update({k: str(v) for k, v in op[2].items()})
+                self.r.hashes.setdefault(op[1], {}).update(
+                    {k: str(v) for k, v in op[2].items()}
+                )
         self.ops = []
 
 
@@ -129,7 +135,9 @@ class FakeCassandra:
     def append_recent_message(self, conversation_id, message):
         rows = self.messages.setdefault(conversation_id, [])
         rows.append(dict(message))
-        rows.sort(key=lambda m: (m["created_at"], m["message_id"]), reverse=True)    # created_at DESC
+        rows.sort(
+            key=lambda m: (m["created_at"], m["message_id"]), reverse=True
+        )  # created_at DESC
 
     def get_recent_messages(self, conversation_id, limit=20):
         return [dict(m) for m in self.messages.get(conversation_id, [])[:limit]]
@@ -157,27 +165,46 @@ class FakeCassandra:
         self.snapshots[snapshot["conversation_id"]] = dict(snapshot)
 
     def list_anchors(self, conversation_id):
-        return [dict(a) for a in self.__dict__.get("anchors", {}).get(conversation_id, {}).values()]
+        return [
+            dict(a)
+            for a in self.__dict__.get("anchors", {}).get(conversation_id, {}).values()
+        ]
 
     def upsert_anchors(self, conversation_id, anchors):
         store = self.__dict__.setdefault("anchors", {}).setdefault(conversation_id, {})
         for a in anchors:
-            store[a.anchor_id] = {"anchor_id": a.anchor_id, "kind": a.kind, "text": a.text,
-                                  "source_message_id": a.source_message_id, "status": a.status}
+            store[a.anchor_id] = {
+                "anchor_id": a.anchor_id,
+                "kind": a.kind,
+                "text": a.text,
+                "source_message_id": a.source_message_id,
+                "status": a.status,
+            }
 
     def archive_summary_version(self, row):
-        archive = self.__dict__.setdefault("archive", {}).setdefault(row["conversation_id"], {})
-        archive.setdefault(int(row["summary_version"]), dict(row))              # IF NOT EXISTS
+        archive = self.__dict__.setdefault("archive", {}).setdefault(
+            row["conversation_id"], {}
+        )
+        archive.setdefault(int(row["summary_version"]), dict(row))  # IF NOT EXISTS
 
     def list_summary_versions(self, conversation_id, limit=50):
         rows = self.__dict__.get("archive", {}).get(conversation_id, {})
         return [dict(rows[v]) for v in sorted(rows, reverse=True)][:limit]
 
-    def update_snapshot_summary_fields(self, conversation_id, summary_version, last_summary_msg_id):
-        snap = self.snapshots.setdefault(conversation_id, {"conversation_id": conversation_id})
-        snap["summary_version"], snap["last_summary_msg_id"] = summary_version, last_summary_msg_id
+    def update_snapshot_summary_fields(
+        self, conversation_id, summary_version, last_summary_msg_id
+    ):
+        snap = self.snapshots.setdefault(
+            conversation_id, {"conversation_id": conversation_id}
+        )
+        snap["summary_version"], snap["last_summary_msg_id"] = (
+            summary_version,
+            last_summary_msg_id,
+        )
 
-    def update_snapshot_state_if_current(self, conversation_id, state, new_version, expected_version):
+    def update_snapshot_state_if_current(
+        self, conversation_id, state, new_version, expected_version
+    ):
         snap = self.snapshots.get(conversation_id)
         if not snap or snap.get("snapshot_version") != expected_version:
             return False
@@ -197,13 +224,18 @@ class ScriptedSummarizer:
 
     async def summarize(self, request):
         from app.schemas.llm import SummarizeResponse
+
         self.calls.append(request)
         if callable(self.reply):
             text = self.reply(request)
         elif self.reply is not None:
             text = self.reply
         else:
-            text = (request.previous_summary or "").strip() + " | " + "; ".join(m.content for m in request.new_messages)
+            text = (
+                (request.previous_summary or "").strip()
+                + " | "
+                + "; ".join(m.content for m in request.new_messages)
+            )
         if isinstance(text, Exception):
             raise text
         return SummarizeResponse(summary=text.strip())

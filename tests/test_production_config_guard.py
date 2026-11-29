@@ -5,7 +5,13 @@ import pytest
 from app.core.config import SystemSettings
 
 STRONG = "k9Qx2mV7pLr4Zt8WyB3nHd6Fs1JcUe5A"
-GOOD = dict(ENVIRONMENT="production", API_KEY=STRONG + "a", JWT_SECRET_KEY=STRONG + "b", USER_JWT_SECRET_KEY=STRONG + "c", DEBUG=False)
+GOOD = dict(
+    ENVIRONMENT="production",
+    API_KEY=STRONG + "a",
+    JWT_SECRET_KEY=STRONG + "b",
+    USER_JWT_SECRET_KEY=STRONG + "c",
+    DEBUG=False,
+)
 BAD = ["graphgpt-jwt-secret", "short", ""]
 
 
@@ -14,7 +20,7 @@ def build(**over):
 
 
 def test_development_defaults_still_start():
-    build()                                           # no ENVIRONMENT set: local development
+    build()  # no ENVIRONMENT set: local development
 
 
 def test_a_strong_production_configuration_starts():
@@ -26,7 +32,9 @@ def test_production_refuses_default_weak_or_missing_jwt_secrets(secret):
     with pytest.raises(ValueError) as exc:
         build(**{**GOOD, "JWT_SECRET_KEY": secret})
     assert "JWT_SECRET_KEY" in str(exc.value)
-    assert secret not in str(exc.value) or secret == ""            # the secret value is never echoed
+    assert (
+        secret not in str(exc.value) or secret == ""
+    )  # the secret value is never echoed
 
 
 def test_the_environment_name_is_case_insensitive():

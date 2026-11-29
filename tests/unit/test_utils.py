@@ -11,23 +11,23 @@ All tests run locally using pytest-asyncio and unittest mocks.
 import asyncio
 import json
 from datetime import datetime
-from uuid import UUID, uuid4
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID, uuid4
 
 import pytest
 from pydantic import BaseModel
 
 from app.utils.compression import compress_string, decompress_to_string
 from app.utils.locks import (
+    RedisLockWatchdog,
     acquire_redis_lock,
     release_redis_lock,
-    RedisLockWatchdog,
 )
-from app.utils.serialization import to_json, from_json
+from app.utils.serialization import from_json, to_json
 from app.utils.timers import Timer
 
-
 # ─── Mock Pydantic Model for testing serialization ──────────────────────────
+
 
 class MockUser(BaseModel):
     id: UUID
@@ -36,6 +36,7 @@ class MockUser(BaseModel):
 
 
 # ─── Compression & Decompression Tests ────────────────────────────────────────
+
 
 def test_compression_and_decompression():
     """
@@ -57,6 +58,7 @@ def test_compression_and_decompression():
 
 
 # ─── Tokenized Redis Locks & Lua release Tests ───────────────────────────────
+
 
 @pytest.mark.asyncio
 async def test_redis_lock_lifecycle_success():
@@ -115,6 +117,7 @@ async def test_redis_lock_release_mismatch():
 
 
 # ─── Watchdog Heartbeat Tests ───────────────────────────────────────────────
+
 
 @pytest.mark.asyncio
 async def test_redis_lock_watchdog_heartbeat():
@@ -177,6 +180,7 @@ async def test_redis_lock_watchdog_stops_if_ownership_lost():
 
 # ─── Serialization Tests ─────────────────────────────────────────────────────
 
+
 def test_json_serialization():
     """
     Asserts JSON custom encoding processes complex datatypes successfully.
@@ -200,6 +204,7 @@ def test_json_serialization():
 
 
 # ─── Timer Context Manager Tests ──────────────────────────────────────────────
+
 
 @pytest.mark.asyncio
 async def test_timer_context_manager():

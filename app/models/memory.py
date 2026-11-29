@@ -11,6 +11,7 @@ class MemoryState(str, Enum):
     """
     State machine states tracking the pipeline execution phase of a conversation's memory.
     """
+
     ACTIVE = "ACTIVE"
     SUMMARY_PENDING = "SUMMARY_PENDING"
     SUMMARIZING = "SUMMARIZING"

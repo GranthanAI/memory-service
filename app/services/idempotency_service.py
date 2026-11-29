@@ -5,8 +5,9 @@ Service to enforce event deduplication and ensure exactly-once processing guaran
 """
 
 import logging
-from app.repositories.processed_event_repository import ProcessedEventRepository
+
 from app.core.exceptions import DeduplicationException
+from app.repositories.processed_event_repository import ProcessedEventRepository
 
 logger = logging.getLogger("memory_service.services.idempotency_service")
 

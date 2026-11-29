@@ -8,10 +8,11 @@ and sliding list limits.
 
 import asyncio
 from datetime import datetime, timezone
+
 import pytest
 
-from app.db.session import initialize_db_sessions, close_db_sessions
 from app.db.redis import get_redis_client
+from app.db.session import close_db_sessions, initialize_db_sessions
 from app.repositories.redis_repository import RedisRepository
 
 
@@ -58,7 +59,7 @@ def test_redis_snapshot_integration(clean_redis):
         "fact_version": 4,
         "snapshot_version": 1,
         "last_summary_msg_id": "msg-5",
-        "updated_at": now
+        "updated_at": now,
     }
 
     async def _run():
@@ -115,9 +116,14 @@ def test_redis_recent_messages_sliding_list_integration(clean_redis):
     repo.message_limit = 3
 
     conv_id = "conv-redis-recent"
-    
+
     msgs = [
-        {"message_id": f"msg-{i}", "role": "user", "content": f"Message {i}", "created_at": datetime.now(timezone.utc).isoformat()}
+        {
+            "message_id": f"msg-{i}",
+            "role": "user",
+            "content": f"Message {i}",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
         for i in range(1, 6)
     ]
 
@@ -143,9 +149,14 @@ def test_redis_recent_messages_hydration_integration(clean_redis):
     repo.message_limit = 5
 
     conv_id = "conv-redis-hydrate"
-    
+
     msgs = [
-        {"message_id": f"msg-{i}", "role": "user", "content": f"Message {i}", "created_at": datetime.now(timezone.utc).isoformat()}
+        {
+            "message_id": f"msg-{i}",
+            "role": "user",
+            "content": f"Message {i}",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
         for i in range(1, 4)
     ]
 
@@ -170,18 +181,22 @@ def test_redis_cache_invalidation_integration(clean_redis):
     conv_id = "conv-redis-invalidate"
 
     async def _run():
-        await repo.set_snapshot({
-            "conversation_id": conv_id,
-            "user_id": "user-1",
-            "message_count": 1,
-            "state": "ACTIVE",
-            "summary_version": 1,
-            "fact_version": 1,
-            "snapshot_version": 1,
-            "updated_at": datetime.now(timezone.utc)
-        })
+        await repo.set_snapshot(
+            {
+                "conversation_id": conv_id,
+                "user_id": "user-1",
+                "message_count": 1,
+                "state": "ACTIVE",
+                "summary_version": 1,
+                "fact_version": 1,
+                "snapshot_version": 1,
+                "updated_at": datetime.now(timezone.utc),
+            }
+        )
         await repo.set_summary(conv_id, "Summary text")
-        await repo.push_recent_message(conv_id, {"message_id": "msg-1", "role": "user", "content": "hello"})
+        await repo.push_recent_message(
+            conv_id, {"message_id": "msg-1", "role": "user", "content": "hello"}
+        )
 
         # Keys should exist
         assert await client.exists(f"snapshot:{conv_id}") == 1

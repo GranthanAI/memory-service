@@ -10,16 +10,18 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.repositories.milvus_repository import MilvusRepository
 from app.core.config import settings
+from app.repositories.milvus_repository import MilvusRepository
 
 
 @pytest.fixture
 def mock_milvus():
     """Mocks standard PyMilvus utility and Collection classes."""
-    with patch("app.repositories.milvus_repository.utility") as mock_utility, \
-         patch("app.repositories.milvus_repository.Collection") as mock_collection_class:
-        
+    with (
+        patch("app.repositories.milvus_repository.utility") as mock_utility,
+        patch("app.repositories.milvus_repository.Collection") as mock_collection_class,
+    ):
+
         mock_collection = MagicMock()
         mock_collection_class.return_value = mock_collection
         yield mock_utility, mock_collection_class, mock_collection
@@ -51,8 +53,8 @@ def test_milvus_repository_initialization_new_collection(mock_milvus):
         index_params={
             "index_type": "HNSW",
             "metric_type": "COSINE",
-            "params": {"M": 16, "efConstruction": 256}
-        }
+            "params": {"M": 16, "efConstruction": 256},
+        },
     )
     mock_collection.load.assert_called_once()
 
@@ -80,7 +82,7 @@ def test_milvus_insert_facts(mock_milvus):
             "fact_version": 1,
             "embedding_ver": "v1.0",
             "created_at": 12345.67,
-            "vector": [0.1] * settings.VECTOR_DIMENSION
+            "vector": [0.1] * settings.VECTOR_DIMENSION,
         },
         {
             "fact_id": "id-2",
@@ -92,15 +94,15 @@ def test_milvus_insert_facts(mock_milvus):
             "fact_version": 2,
             "embedding_ver": "v1.0",
             "created_at": 12345.68,
-            "vector": [0.2] * settings.VECTOR_DIMENSION
-        }
+            "vector": [0.2] * settings.VECTOR_DIMENSION,
+        },
     ]
 
     inserted_ids = repo.insert_facts(records)
 
     assert inserted_ids == ["id-1", "id-2"]
     mock_collection.insert.assert_called_once()
-    
+
     # Check that data list sent to insert is formatted as column lists
     inserted_args = mock_collection.insert.call_args[0][0]
     assert len(inserted_args) == 10  # 10 columns in schema
@@ -120,7 +122,7 @@ def test_milvus_search_facts(mock_milvus):
     mock_hit1.entity.get.side_effect = lambda f: {
         "fact_id": "id-1",
         "statement": "Likes code",
-        "user_id": "user-a"
+        "user_id": "user-a",
     }.get(f)
 
     mock_collection.search.return_value = [[mock_hit1]]
@@ -129,10 +131,7 @@ def test_milvus_search_facts(mock_milvus):
 
     query_vec = [0.1] * settings.VECTOR_DIMENSION
     results = repo.search_facts(
-        user_id="user-a",
-        query_vector=query_vec,
-        limit=5,
-        category="preferences"
+        user_id="user-a", query_vector=query_vec, limit=5, category="preferences"
     )
 
     assert len(results) == 1
@@ -154,9 +153,9 @@ def test_milvus_search_facts(mock_milvus):
             "importance",
             "fact_version",
             "embedding_ver",
-            "created_at"
+            "created_at",
         ],
-        consistency_level="Bounded"
+        consistency_level="Bounded",
     )
 
 
@@ -177,6 +176,6 @@ def test_milvus_deletions(mock_milvus):
     mock_collection.query.assert_called_once_with(
         expr="user_id == 'user-a'",
         output_fields=["fact_id"],
-        consistency_level="Strong"
+        consistency_level="Strong",
     )
     mock_collection.delete.assert_called_with('fact_id in ["id-1", "id-2"]')

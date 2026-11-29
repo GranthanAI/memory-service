@@ -1,21 +1,24 @@
 import json
 import logging
+
 import pytest
-from app.core.config import settings, SystemSettings
+
+from app.core.config import SystemSettings, settings
 from app.core.exceptions import (
     CircuitBreakerOpenException,
     DeduplicationException,
     JobExecutionException,
-    MemoryServiceException
+    MemoryServiceException,
 )
 from app.core.logging import (
-    setup_logging,
-    set_log_context,
-    clear_log_context,
-    var_trace_id,
     ConsoleFormatter,
-    JSONFormatter
+    JSONFormatter,
+    clear_log_context,
+    set_log_context,
+    setup_logging,
+    var_trace_id,
 )
+
 
 def test_system_settings_loading():
     """
@@ -34,7 +37,7 @@ def test_system_settings_loading():
 
     # Redis hot cache
     assert settings.SHORT_TERM_MESSAGE_LIMIT == 20
-    assert settings.IDEMPOTENCY_TTL_SECONDS == 604800    # 7 days
+    assert settings.IDEMPOTENCY_TTL_SECONDS == 604800  # 7 days
     assert settings.REDIS_LOCK_TTL_SECONDS == 5
     assert settings.REDIS_LOCK_WATCHDOG_INTERVAL == 2.0
 
@@ -89,6 +92,7 @@ def test_custom_exceptions():
     assert exc.value.job_id == "job-abc"
     assert "Database connection lost" in str(exc.value)
 
+
 def test_context_vars_and_logging(capsys):
     """
     Verifies that structured context variables bind and print logs correctly.
@@ -96,18 +100,15 @@ def test_context_vars_and_logging(capsys):
     # 1. Setup development / console logging format
     setup_logging(debug_mode=True)
     logger = logging.getLogger("test_console_logger")
-    
+
     set_log_context(
-        trace_id="t-1",
-        conversation_id="c-2",
-        event_id="e-3",
-        summary_version=5
+        trace_id="t-1", conversation_id="c-2", event_id="e-3", summary_version=5
     )
-    
+
     assert var_trace_id.get() == "t-1"
-    
+
     logger.info("Test console context message")
-    
+
     captured = capsys.readouterr()
     assert "t-1" in captured.out
     assert "c-2" in captured.out
@@ -118,11 +119,11 @@ def test_context_vars_and_logging(capsys):
     # 2. Setup production / JSON logging format
     setup_logging(debug_mode=False)
     logger_json = logging.getLogger("test_json_logger")
-    
+
     logger_json.info("Test json context message")
-    
+
     captured_json = capsys.readouterr()
-    
+
     # Parse output back to JSON to check keys
     log_json = json.loads(captured_json.out.strip())
     assert log_json["level"] == "INFO"
@@ -137,7 +138,7 @@ def test_context_vars_and_logging(capsys):
     logger_json.info("After clear message")
     captured_clear = capsys.readouterr()
     log_clear_json = json.loads(captured_clear.out.strip())
-    
+
     assert "trace_id" not in log_clear_json
     assert "conversation_id" not in log_clear_json
     assert log_clear_json["message"] == "After clear message"

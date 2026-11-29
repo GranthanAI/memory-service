@@ -27,9 +27,20 @@ from prometheus_client import Counter, Gauge
 
 PREFIX = "groq:budget:"
 ANSWER = "answer"
-BUDGET_REMAINING = Gauge("groq_budget_remaining", "Groq tokens left in the current minute, from the last response headers", ["model"])
-ANALYSIS_SKIPPED = Counter("groq_analysis_skipped_total", "Request analyses skipped so they do not eat the answer reserve")
-BUDGET_WAITS = Counter("groq_budget_waits_total", "Calls that found a Groq model's budget short", ["purpose"])
+BUDGET_REMAINING = Gauge(
+    "groq_budget_remaining",
+    "Groq tokens left in the current minute, from the last response headers",
+    ["model"],
+)
+ANALYSIS_SKIPPED = Counter(
+    "groq_analysis_skipped_total",
+    "Request analyses skipped so they do not eat the answer reserve",
+)
+BUDGET_WAITS = Counter(
+    "groq_budget_waits_total",
+    "Calls that found a Groq model's budget short",
+    ["purpose"],
+)
 
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|s|m|h)")
 
@@ -63,12 +74,20 @@ def read_headers(headers: Any) -> tuple[int, float] | None:
 
 
 class GroqBudget:
-    def __init__(self, redis: Any = None, *, tpm_limit: int = 8000, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        redis: Any = None,
+        *,
+        tpm_limit: int = 8000,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
         self.redis = redis
         self.tpm_limit = tpm_limit
         self.output_estimate = 600  # GROQ_OUTPUT_ESTIMATE_TOKENS
         self._now = clock
-        self._window: dict[str, list[tuple[float, int]]] = {}  # in-process copy when Redis is unavailable
+        self._window: dict[str, list[tuple[float, int]]] = (
+            {}
+        )  # in-process copy when Redis is unavailable
 
     # --- from the provider -------------------------------------------------------------------------------------------
     async def record(self, model: str, remaining: int, reset_s: float) -> None:
@@ -76,7 +95,11 @@ class GroqBudget:
         if self.redis is None:
             return
         try:
-            await self.redis.set(f"{PREFIX}{model}:remaining", max(0, remaining), ex=max(1, int(reset_s + 0.999)))
+            await self.redis.set(
+                f"{PREFIX}{model}:remaining",
+                max(0, remaining),
+                ex=max(1, int(reset_s + 0.999)),
+            )
         except Exception:  # noqa: BLE001
             pass
 
@@ -86,9 +109,13 @@ class GroqBudget:
             retry = parse_reset_seconds(headers.get("retry-after"))
         except (AttributeError, TypeError):
             retry = None
-        if retry and self.redis is not None:  # a 429 said when to come back: nothing is sent to this model before that
+        if (
+            retry and self.redis is not None
+        ):  # a 429 said when to come back: nothing is sent to this model before that
             try:
-                await self.redis.set(f"{PREFIX}{model}:retry", 1, ex=max(1, int(retry + 0.999)))
+                await self.redis.set(
+                    f"{PREFIX}{model}:retry", 1, ex=max(1, int(retry + 0.999))
+                )
             except Exception:  # noqa: BLE001
                 pass
         got = read_headers(headers)
@@ -121,7 +148,9 @@ class GroqBudget:
         if self.redis is not None:
             try:
                 key = f"{PREFIX}{model}:win"
-                for member, score in reversed(await self.redis.zrange(key, 0, -1, withscores=True)):
+                for member, score in reversed(
+                    await self.redis.zrange(key, 0, -1, withscores=True)
+                ):
                     text = member.decode() if isinstance(member, bytes) else member
                     ident, tokens = text.split(":")[0], int(text.split(":")[1])
                     if tokens == estimate:
@@ -246,7 +275,9 @@ class GroqBudget:
         self._window.setdefault(model, []).append((now, tokens))
 
 
-def estimate_tokens(input_tokens: int, max_tokens: int, output_estimate: int = 600) -> int:
+def estimate_tokens(
+    input_tokens: int, max_tokens: int, output_estimate: int = 600
+) -> int:
     """What a call is expected to count: its input plus a realistic output, never the whole max_tokens."""
     return input_tokens + max(0, min(max_tokens, output_estimate))
 
@@ -257,7 +288,16 @@ def budget_from_settings(redis_url: str, tpm_limit: int) -> GroqBudget:
     try:
         import redis.asyncio as aioredis
 
-        redis = aioredis.from_url(redis_url, decode_responses=False, socket_timeout=0.5, socket_connect_timeout=0.5) if redis_url else None
+        redis = (
+            aioredis.from_url(
+                redis_url,
+                decode_responses=False,
+                socket_timeout=0.5,
+                socket_connect_timeout=0.5,
+            )
+            if redis_url
+            else None
+        )
     except Exception:  # noqa: BLE001
         redis = None
     return GroqBudget(redis, tpm_limit=tpm_limit)
@@ -267,14 +307,30 @@ class GroqBudgetDeferred(Exception):
     """Groq's budget (or a 429) says wait: re-queue the job after `wait_s` seconds. Not a failure, it uses no attempt."""
 
     def __init__(self, wait_s: float, model: str = "") -> None:
-        super().__init__(f"Groq budget for {model or 'the model'} is short for {wait_s:.1f}s; deferred")
+        super().__init__(
+            f"Groq budget for {model or 'the model'} is short for {wait_s:.1f}s; deferred"
+        )
         self.wait_s = wait_s
 
 
-MEMORY_JOBS_DEFERRED = Counter("memory_jobs_deferred_total", "Memory jobs re-queued because Groq was busy", ["type"])
-MEMORY_JOBS_SUCCEEDED = Counter("memory_jobs_succeeded_total", "Memory jobs that ran to the end", ["type"])
-MEMORY_JOB_EMPTY_OUTPUT = Counter("memory_job_empty_output_total", "Memory LLM jobs whose first answer was empty (retried once with a doubled cap)", ["type"])
-MEMORY_JOBS_DROPPED = Counter("memory_jobs_dropped_total", "Memory jobs dropped after MEMORY_JOB_MAX_AGE_MIN of deferrals", ["type"])
+MEMORY_JOBS_DEFERRED = Counter(
+    "memory_jobs_deferred_total",
+    "Memory jobs re-queued because Groq was busy",
+    ["type"],
+)
+MEMORY_JOBS_SUCCEEDED = Counter(
+    "memory_jobs_succeeded_total", "Memory jobs that ran to the end", ["type"]
+)
+MEMORY_JOB_EMPTY_OUTPUT = Counter(
+    "memory_job_empty_output_total",
+    "Memory LLM jobs whose first answer was empty (retried once with a doubled cap)",
+    ["type"],
+)
+MEMORY_JOBS_DROPPED = Counter(
+    "memory_jobs_dropped_total",
+    "Memory jobs dropped after MEMORY_JOB_MAX_AGE_MIN of deferrals",
+    ["type"],
+)
 
 _BUDGET: "GroqBudget | None" = None
 
@@ -285,6 +341,8 @@ def get_budget() -> GroqBudget:
     if _BUDGET is None:
         from app.core.config import settings
 
-        _BUDGET = budget_from_settings(settings.GROQ_BUDGET_REDIS_URL, settings.GROQ_TPM_LIMIT)
+        _BUDGET = budget_from_settings(
+            settings.GROQ_BUDGET_REDIS_URL, settings.GROQ_TPM_LIMIT
+        )
         _BUDGET.output_estimate = settings.GROQ_OUTPUT_ESTIMATE_TOKENS
     return _BUDGET

@@ -69,7 +69,7 @@ class SnapshotService:
         event_id: str,
         outbox_topic: Optional[str] = None,
         outbox_payload: Optional[Dict[str, Any]] = None,
-        message: Optional[Dict[str, Any]] = None
+        message: Optional[Dict[str, Any]] = None,
     ) -> None:
         """
         Executes a Cassandra Logged Batch containing snapshot metadata, recent message,
@@ -79,17 +79,20 @@ class SnapshotService:
         batch = BatchStatement(batch_type=BatchType.LOGGED)
 
         # 1. Add Snapshot Metadata Upsert
-        batch.add(self._snap_upsert, (
-            snapshot["conversation_id"],
-            snapshot["user_id"],
-            snapshot["message_count"],
-            snapshot["state"],
-            snapshot["summary_version"],
-            snapshot["fact_version"],
-            snapshot["snapshot_version"],
-            snapshot.get("last_summary_msg_id"),
-            now
-        ))
+        batch.add(
+            self._snap_upsert,
+            (
+                snapshot["conversation_id"],
+                snapshot["user_id"],
+                snapshot["message_count"],
+                snapshot["state"],
+                snapshot["summary_version"],
+                snapshot["fact_version"],
+                snapshot["snapshot_version"],
+                snapshot.get("last_summary_msg_id"),
+                now,
+            ),
+        )
 
         # 2. Add Recent Message Append (if present)
         if message:
@@ -101,40 +104,35 @@ class SnapshotService:
             msg_created_at = message.get("created_at") or now
             if isinstance(msg_created_at, str):
                 msg_created_at = datetime.fromisoformat(msg_created_at)
-            
-            batch.add(self._recent_msg_append, (
-                snapshot["conversation_id"],
-                msg_created_at,
-                msg_id,
-                role,
-                content
-            ))
+
+            batch.add(
+                self._recent_msg_append,
+                (snapshot["conversation_id"], msg_created_at, msg_id, role, content),
+            )
 
         # 3. Add Idempotency Marker
-        batch.add(self._idemp_insert, (
-            event_id,
-            snapshot["conversation_id"],
-            now
-        ))
+        batch.add(self._idemp_insert, (event_id, snapshot["conversation_id"], now))
 
         # 4. Add Outbox Job Creation
         if outbox_topic and outbox_payload is not None:
             job_id = uuid.uuid4()
             serialized_payload = json.dumps(outbox_payload)
-            batch.add(self._outbox_insert, (
-                now,
-                job_id,
-                outbox_topic,
-                snapshot["conversation_id"],
-                serialized_payload
-            ))
+            batch.add(
+                self._outbox_insert,
+                (
+                    now,
+                    job_id,
+                    outbox_topic,
+                    snapshot["conversation_id"],
+                    serialized_payload,
+                ),
+            )
 
         # Execute the logged batch synchronously
         self.session.execute(batch)
         logger.info(
             f"Successfully committed snapshot batch for conversation {snapshot['conversation_id']}."
         )
-
 
     async def post_commit_invalidation(self, conversation_id: str) -> None:
         """
@@ -145,4 +143,6 @@ class SnapshotService:
             await self.redis_repo.invalidate_conversation(conversation_id)
             logger.info(f"Cache invalidated for conversation: {conversation_id}")
         except Exception as e:
-            logger.error(f"Error invalidating cache for conversation {conversation_id} post-commit: {e}")
+            logger.error(
+                f"Error invalidating cache for conversation {conversation_id} post-commit: {e}"
+            )

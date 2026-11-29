@@ -10,13 +10,14 @@ import json
 import logging
 from datetime import datetime, timezone
 from typing import List, Tuple
+
 from aiokafka import AIOKafkaConsumer
 
+from app.clients.embedding_client import EmbeddingClient
 from app.core.config import settings
 from app.models.memory import MemoryState
-from app.clients.embedding_client import EmbeddingClient
-from app.services.memory_service import MemoryService
 from app.services.long_memory_service import LongMemoryService
+from app.services.memory_service import MemoryService
 from app.services.usage_metering import metered_job
 
 logger = logging.getLogger("memory_service.workers.embedding_worker")
@@ -52,7 +53,7 @@ class EmbeddingWorker:
         long_memory_service: LongMemoryService,
         embedding_client: EmbeddingClient,
         bootstrap_servers: str = settings.KAFKA_BOOTSTRAP_SERVERS,
-        group_id: str = "embedding-worker-group"
+        group_id: str = "embedding-worker-group",
     ):
         self.session = cassandra_session
         self.memory_service = memory_service
@@ -66,7 +67,9 @@ class EmbeddingWorker:
 
     async def start(self) -> None:
         """Starts the EmbeddingWorker consumer loop."""
-        logger.info(f"Starting EmbeddingWorker on topic {settings.KAFKA_EMBEDDING_TOPIC}")
+        logger.info(
+            f"Starting EmbeddingWorker on topic {settings.KAFKA_EMBEDDING_TOPIC}"
+        )
         try:
             self._consumer = AIOKafkaConsumer(
                 settings.KAFKA_EMBEDDING_TOPIC,
@@ -74,7 +77,7 @@ class EmbeddingWorker:
                 group_id=self.group_id,
                 enable_auto_commit=False,
                 session_timeout_ms=settings.KAFKA_SESSION_TIMEOUT_MS,
-                max_poll_interval_ms=settings.KAFKA_MAX_POLL_INTERVAL_MS
+                max_poll_interval_ms=settings.KAFKA_MAX_POLL_INTERVAL_MS,
             )
             await self._consumer.start()
             self.is_running = True
@@ -102,35 +105,52 @@ class EmbeddingWorker:
                             user_id = payload.get("user_id", "unknown_user")
                             facts_list = payload.get("facts", [])
 
-                            logger.info(f"Processing embedding requests for conversation: {conversation_id}")
+                            logger.info(
+                                f"Processing embedding requests for conversation: {conversation_id}"
+                            )
 
                             incoming_facts = []
                             for fact_str in facts_list:
-                                category, importance, statement = parse_fact_string(fact_str)
+                                category, importance, statement = parse_fact_string(
+                                    fact_str
+                                )
                                 if not statement:
                                     continue
 
                                 # Generate embedding via the abstract client
-                                vector = await self.embedding_client.generate_embedding(statement)
-                                
-                                incoming_facts.append({
-                                    "statement": statement,
-                                    "category": category,
-                                    "importance": importance,
-                                    "vector": vector
-                                })
+                                vector = await self.embedding_client.generate_embedding(
+                                    statement
+                                )
+
+                                incoming_facts.append(
+                                    {
+                                        "statement": statement,
+                                        "category": category,
+                                        "importance": importance,
+                                        "vector": vector,
+                                    }
+                                )
 
                             # Merge facts with merge policy
                             if incoming_facts:
                                 # merge_user_facts may ask the model to judge how a new fact relates to existing ones (a paid call)
-                                async with metered_job("memory.facts", f"memory.facts.merge:{tp.topic}:{tp.partition}:{msg.offset}",
-                                                       user_id, conversation_id, payload.get("request_message_id")):
-                                    stats = await self.long_memory_service.merge_user_facts(
-                                        user_id=user_id,
-                                        conversation_id=conversation_id,
-                                        incoming_facts=incoming_facts
+                                async with metered_job(
+                                    "memory.facts",
+                                    f"memory.facts.merge:{tp.topic}:{tp.partition}:{msg.offset}",
+                                    user_id,
+                                    conversation_id,
+                                    payload.get("request_message_id"),
+                                ):
+                                    stats = (
+                                        await self.long_memory_service.merge_user_facts(
+                                            user_id=user_id,
+                                            conversation_id=conversation_id,
+                                            incoming_facts=incoming_facts,
+                                        )
                                     )
-                                logger.info(f"Fact merge statistics for user {user_id}: {stats}")
+                                logger.info(
+                                    f"Fact merge statistics for user {user_id}: {stats}"
+                                )
 
                             # Transition snapshot to READY -> ACTIVE (side-channel jobs never entered the state machine)
                             if payload.get("reason") in ("explicit", "idle"):
@@ -143,7 +163,9 @@ class EmbeddingWorker:
                             )
 
                         except Exception as e:
-                            logger.error(f"Error in EmbeddingWorker processing job: {e}")
+                            logger.error(
+                                f"Error in EmbeddingWorker processing job: {e}"
+                            )
                             if payload and conversation_id != "unknown":
                                 # Handle retry/DLQ scheduling
                                 await self.memory_service.handle_failure(
@@ -152,7 +174,7 @@ class EmbeddingWorker:
                                     job_type="embedding",
                                     payload=payload,
                                     error_msg=str(e),
-                                    attempt_count=payload.get("attempt_count", 0)
+                                    attempt_count=payload.get("attempt_count", 0),
                                 )
 
                     # Commit partition batch offsets
@@ -174,7 +196,9 @@ class EmbeddingWorker:
                 await asyncio.wait_for(asyncio.shield(self._task), timeout=10.0)
                 logger.info("EmbeddingWorker loop exited cleanly.")
             except asyncio.TimeoutError:
-                logger.warning("Graceful shutdown timed out. Forcefully cancelling EmbeddingWorker loop.")
+                logger.warning(
+                    "Graceful shutdown timed out. Forcefully cancelling EmbeddingWorker loop."
+                )
                 self._task.cancel()
                 try:
                     await self._task

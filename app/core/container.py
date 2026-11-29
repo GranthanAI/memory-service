@@ -9,41 +9,45 @@ import asyncio
 import logging
 from typing import Optional
 
-from app.services.memory_controls import MemoryControls
-from app.services.user_memory_service import UserMemoryService
+from app.clients.embedding_client import (
+    EmbeddingClient,
+    GRPCEmbeddingClient,
+    MockEmbeddingClient,
+)
+from app.clients.graph_client import GraphClient
 from app.core.config import settings
 from app.db.cassandra import get_session
 from app.db.redis import get_redis_client
-from app.clients.graph_client import GraphClient
-from app.clients.embedding_client import EmbeddingClient, GRPCEmbeddingClient, MockEmbeddingClient
+from app.events.dispatcher import EventDispatcher
+from app.events.kafka_producer import KafkaProducer
+from app.factories.llm_factory import LLMFactory
+from app.managers.llm_manager import LLMManager
+from app.proto.server import GRPCServer
 from app.repositories.cassandra_repository import CassandraRepository
-from app.repositories.redis_repository import RedisRepository
-from app.repositories.processed_event_repository import ProcessedEventRepository
 from app.repositories.memory_repository import MemoryRepository
 from app.repositories.milvus_repository import MilvusRepository
-from app.services.snapshot_service import SnapshotService
-from app.services.memory_service import MemoryService
-from app.services.summary_service import SummaryService
-from app.services.long_memory_service import LongMemoryService
-from app.services.ranking_service import RankingService
-from app.services.retrieval_service import RetrievalService
+from app.repositories.processed_event_repository import ProcessedEventRepository
+from app.repositories.redis_repository import RedisRepository
 from app.services.compaction_scheduler import CompactionScheduler
 from app.services.context_builder import ContextBuilder
 from app.services.history_search import HistorySearch
 from app.services.llm_service import LLMService
-from app.proto.server import GRPCServer
-from app.factories.llm_factory import LLMFactory
-from app.managers.llm_manager import LLMManager
-from app.events.dispatcher import EventDispatcher
-from app.events.kafka_producer import KafkaProducer
+from app.services.long_memory_service import LongMemoryService
+from app.services.memory_controls import MemoryControls
+from app.services.memory_service import MemoryService
+from app.services.ranking_service import RankingService
+from app.services.retrieval_service import RetrievalService
+from app.services.snapshot_service import SnapshotService
+from app.services.summary_service import SummaryService
+from app.services.user_memory_service import UserMemoryService
+from app.workers.branch_summary_worker import BranchSummaryWorker
+from app.workers.conversation_delete_worker import ConversationDeleteWorker
+from app.workers.embedding_worker import EmbeddingWorker
+from app.workers.fact_worker import FactWorker
+from app.workers.idle_compaction_worker import IdleCompactionWorker
 from app.workers.memory_update_worker import MemoryUpdateWorker
 from app.workers.outbox_worker import OutboxDaemonWorker
 from app.workers.summary_worker import SummaryWorker
-from app.workers.branch_summary_worker import BranchSummaryWorker
-from app.workers.idle_compaction_worker import IdleCompactionWorker
-from app.workers.conversation_delete_worker import ConversationDeleteWorker
-from app.workers.fact_worker import FactWorker
-from app.workers.embedding_worker import EmbeddingWorker
 
 logger = logging.getLogger("memory_service.core.container")
 
@@ -114,11 +118,13 @@ class Container:
         # Pluggable Embedding Client
         client_type = settings.EMBEDDING_CLIENT_TYPE.lower().strip()
         if client_type == "mock":
-            self.embedding_client = MockEmbeddingClient(dimension=settings.VECTOR_DIMENSION)   # must match the Milvus collection
+            self.embedding_client = MockEmbeddingClient(
+                dimension=settings.VECTOR_DIMENSION
+            )  # must match the Milvus collection
         else:
             self.embedding_client = GRPCEmbeddingClient(
                 target=f"{settings.LLM_SERVICE_HOST}:{settings.LLM_SERVICE_PORT}",
-                pool_size=settings.GRPC_POOL_SIZE
+                pool_size=settings.GRPC_POOL_SIZE,
             )
         await self.embedding_client.connect()
 
@@ -132,7 +138,10 @@ class Container:
         self.processed_event_repo = ProcessedEventRepository(self.cassandra_session)
         self.memory_repo = MemoryRepository(self.cassandra_repo, self.redis_repo)
         from app.services import usage_metering
-        usage_metering.configure(self.cassandra_repo)        # usage.metered events go through the existing outbox
+
+        usage_metering.configure(
+            self.cassandra_repo
+        )  # usage.metered events go through the existing outbox
 
         # 4. Setup Services
         # llm_service must be constructed before SummaryService, which only
@@ -143,14 +152,25 @@ class Container:
         self.llm_service = LLMService(self.llm_manager)
         self.snapshot_service = SnapshotService(self.cassandra_session, self.redis_repo)
         self.memory_service = MemoryService(self.memory_repo, self.cassandra_repo)
-        self.compaction_scheduler = CompactionScheduler(self.redis_client, self.cassandra_repo)
-        self.summary_service = SummaryService(self.memory_repo, self.cassandra_repo, self.llm_service,
-                                              scheduler=self.compaction_scheduler)
+        self.compaction_scheduler = CompactionScheduler(
+            self.redis_client, self.cassandra_repo
+        )
+        self.summary_service = SummaryService(
+            self.memory_repo,
+            self.cassandra_repo,
+            self.llm_service,
+            scheduler=self.compaction_scheduler,
+        )
         from app.clients.billing_client import billing_client
         from app.services.entitlements_service import EntitlementsService
+
         self.entitlements = EntitlementsService(billing_client, self.redis_client)
         self.long_memory_service = LongMemoryService(
-            self.cassandra_repo, self.milvus_repo, judge=self.llm_service.judge_fact_relation, entitlements=self.entitlements)
+            self.cassandra_repo,
+            self.milvus_repo,
+            judge=self.llm_service.judge_fact_relation,
+            entitlements=self.entitlements,
+        )
         self.ranking_service = RankingService()
 
         # 5. Setup Retrieval & Context services
@@ -189,7 +209,9 @@ class Container:
         # worker chain. Without this chain, nothing populates Cassandra/Redis/Milvus
         # from real conversations even though the read-side (ContextBuilder,
         # GetMemoryContext gRPC) is fully wired.
-        self.kafka_producer = KafkaProducer(bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS)
+        self.kafka_producer = KafkaProducer(
+            bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS
+        )
         await self.kafka_producer.start()
 
         self.event_dispatcher = EventDispatcher(
@@ -201,7 +223,8 @@ class Container:
         )
 
         self.memory_update_worker = MemoryUpdateWorker(
-            dispatcher=self.event_dispatcher, cassandra_repo=self.cassandra_repo)
+            dispatcher=self.event_dispatcher, cassandra_repo=self.cassandra_repo
+        )
         await self.memory_update_worker.start()
 
         self.outbox_worker = OutboxDaemonWorker(
@@ -212,7 +235,10 @@ class Container:
         # Re-dispatches the retry_jobs rows (failed jobs AND Groq-busy deferrals) once their next_retry is due. Without it those
         # rows are written and never run.
         from app.events.retry_scheduler import RetryScheduler
-        self.retry_scheduler = RetryScheduler(self.cassandra_session, self.kafka_producer)
+
+        self.retry_scheduler = RetryScheduler(
+            self.cassandra_session, self.kafka_producer
+        )
         await self.retry_scheduler.start()
 
         self.summary_worker = SummaryWorker(
@@ -223,15 +249,23 @@ class Container:
         await self.summary_worker.start()
 
         self.branch_summary_worker = BranchSummaryWorker(
-            memory_repo=self.memory_repo, cassandra_repo=self.cassandra_repo, scheduler=self.compaction_scheduler)
+            memory_repo=self.memory_repo,
+            cassandra_repo=self.cassandra_repo,
+            scheduler=self.compaction_scheduler,
+        )
         await self.branch_summary_worker.start()
 
         self.idle_compaction_worker = IdleCompactionWorker(
-            self.redis_client, self.memory_repo, self.memory_service, self.cassandra_repo)
+            self.redis_client,
+            self.memory_repo,
+            self.memory_service,
+            self.cassandra_repo,
+        )
         await self.idle_compaction_worker.start()
 
         self.conversation_delete_worker = ConversationDeleteWorker(
-            self.memory_repo, self.cassandra_repo, self.milvus_repo, self.redis_client)
+            self.memory_repo, self.cassandra_repo, self.milvus_repo, self.redis_client
+        )
         await self.conversation_delete_worker.start()
 
         self.fact_worker = FactWorker(
@@ -253,13 +287,20 @@ class Container:
         # entitlements.changed (billing) and user.deleted (auth): drop the cached plan limits; user.deleted also deletes the
         # user's memory data.
         from app.services.user_deletion import UserDeletionService
+
         self.user_deletion_service = UserDeletionService(
-            self.cassandra_repo, self.milvus_repo, self.redis_client,
-            purge_conversation=self.conversation_delete_worker.purge)     # the existing conversation-delete path
+            self.cassandra_repo,
+            self.milvus_repo,
+            self.redis_client,
+            purge_conversation=self.conversation_delete_worker.purge,
+        )  # the existing conversation-delete path
         from app.workers.billing_events_worker import BillingEventsWorker
+
         self.billing_events_worker = BillingEventsWorker(
-            entitlements=self.entitlements, processed_event_repo=self.processed_event_repo,
-            user_deleter=getattr(self, "user_deletion_service", None))
+            entitlements=self.entitlements,
+            processed_event_repo=self.processed_event_repo,
+            user_deleter=getattr(self, "user_deletion_service", None),
+        )
         await self.billing_events_worker.start()
 
         logger.info("✓ Dependency injection container wired successfully.")

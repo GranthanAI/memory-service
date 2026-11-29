@@ -16,17 +16,33 @@ from tests.support.fakes import FakeCassandra, FakeRedis, at, msg
 USER, CONV = "user-1", "conv-1"
 
 
-async def make_stack(count: int, summary_through: int = 0, summary_text: str = "Earlier: the user prefers Postgres."):
+async def make_stack(
+    count: int,
+    summary_through: int = 0,
+    summary_text: str = "Earlier: the user prefers Postgres.",
+):
     cass, redis = FakeCassandra(), FakeRedis()
     repo = MemoryRepository(cass, RedisRepository(redis))
-    cass.snapshots[CONV] = {"conversation_id": CONV, "user_id": USER, "message_count": count, "state": "ACTIVE",
-                            "summary_version": 1 if summary_through else 0, "fact_version": 0, "snapshot_version": count,
-                            "last_summary_msg_id": None}
+    cass.snapshots[CONV] = {
+        "conversation_id": CONV,
+        "user_id": USER,
+        "message_count": count,
+        "state": "ACTIVE",
+        "summary_version": 1 if summary_through else 0,
+        "fact_version": 0,
+        "snapshot_version": count,
+        "last_summary_msg_id": None,
+    }
     for n in range(1, count + 1):
         await repo.append_recent_message(CONV, msg(n, "user" if n % 2 else "assistant"))
     if summary_through:
-        cass.summaries[CONV] = {"conversation_id": CONV, "summary_text": summary_text, "summary_version": 1,
-                                "through_message_id": f"m{summary_through:04d}", "through_created_at": at(summary_through)}
+        cass.summaries[CONV] = {
+            "conversation_id": CONV,
+            "summary_text": summary_text,
+            "summary_version": 1,
+            "through_message_id": f"m{summary_through:04d}",
+            "through_created_at": at(summary_through),
+        }
     retrieval = RetrievalService(repo, MagicMock(), None)
     return ContextBuilder(retrieval, MagicMock()), cass, redis
 
@@ -36,7 +52,9 @@ def numbers(context) -> list[int]:
 
 
 async def build(builder, **kw):
-    return await builder.build_context(user_id=USER, conversation_id=CONV, use_graph_parents=False, **kw)
+    return await builder.build_context(
+        user_id=USER, conversation_id=CONV, use_graph_parents=False, **kw
+    )
 
 
 @pytest.mark.asyncio
@@ -59,7 +77,9 @@ async def test_turns_the_summary_already_covers_are_not_sent_again():
 async def test_a_short_verbatim_tail_is_kept_even_when_the_summary_is_current():
     builder, *_ = await make_stack(30, summary_through=30)
     context = await build(builder)
-    assert numbers(context) == list(range(25, 31))          # MIN verbatim tail (6): continuity of the last exchange
+    assert numbers(context) == list(
+        range(25, 31)
+    )  # MIN verbatim tail (6): continuity of the last exchange
 
 
 @pytest.mark.asyncio

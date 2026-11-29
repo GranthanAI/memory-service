@@ -26,26 +26,56 @@ from typing import Optional
 CATEGORIES = ("preferences", "goals", "projects", "personal", "interests")
 
 _ALIASES = {
-    "preference": "preferences", "preferences": "preferences", "habit": "preferences", "habits": "preferences",
-    "style": "preferences", "communication": "preferences", "response_style": "preferences",
-    "goal": "goals", "goals": "goals", "plan": "goals", "plans": "goals", "objective": "goals",
-    "project": "projects", "projects": "projects", "work": "projects", "task": "projects",
-    "personal": "personal", "fact": "personal", "facts": "personal", "general": "personal",
-    "background": "personal", "profile": "personal", "skill": "personal", "skills": "personal",
-    "role": "personal", "identity": "personal",
-    "interest": "interests", "interests": "interests", "topic": "interests", "topics": "interests",
+    "preference": "preferences",
+    "preferences": "preferences",
+    "habit": "preferences",
+    "habits": "preferences",
+    "style": "preferences",
+    "communication": "preferences",
+    "response_style": "preferences",
+    "goal": "goals",
+    "goals": "goals",
+    "plan": "goals",
+    "plans": "goals",
+    "objective": "goals",
+    "project": "projects",
+    "projects": "projects",
+    "work": "projects",
+    "task": "projects",
+    "personal": "personal",
+    "fact": "personal",
+    "facts": "personal",
+    "general": "personal",
+    "background": "personal",
+    "profile": "personal",
+    "skill": "personal",
+    "skills": "personal",
+    "role": "personal",
+    "identity": "personal",
+    "interest": "interests",
+    "interests": "interests",
+    "topic": "interests",
+    "topics": "interests",
 }
 
 MIN_IMPORTANCE = 0.5
 MAX_STATEMENT_CHARS = 300
 MIN_STATEMENT_CHARS = 8
-INTEREST_CAP = 0.6                  # a topic the user keeps asking about is not a durable preference
-CORROBORATED_INTEREST_CAP = 0.75    # ...unless it recurs across conversations
+INTEREST_CAP = 0.6  # a topic the user keeps asking about is not a durable preference
+CORROBORATED_INTEREST_CAP = 0.75  # ...unless it recurs across conversations
 CORROBORATION_BOOST = 0.1
 
 # Default similarity (cosine) above which two statements are the same memory, per category.
-SIMILARITY_THRESHOLDS = {"preferences": 0.85, "goals": 0.85, "projects": 0.85, "personal": 0.88, "interests": 0.75}
-UPDATE_SIMILARITY = 0.6             # lower bar when the new statement says it replaces an older one
+SIMILARITY_THRESHOLDS = {
+    "preferences": 0.85,
+    "goals": 0.85,
+    "projects": 0.85,
+    "personal": 0.88,
+    "interests": 0.75,
+}
+UPDATE_SIMILARITY = (
+    0.6  # lower bar when the new statement says it replaces an older one
+)
 
 # Statements about the conversation or a transient state, not about the user.
 _TEMPORARY = re.compile(
@@ -75,7 +105,9 @@ def is_explicit_memory_request(text: str) -> bool:
     return bool(_EXPLICIT_REQUEST.search(text or ""))
 
 
-_EXPLICIT = re.compile(r"\b(remember|always|never|from now on|prefers?|wants? me to)\b", re.IGNORECASE)
+_EXPLICIT = re.compile(
+    r"\b(remember|always|never|from now on|prefers?|wants? me to)\b", re.IGNORECASE
+)
 
 _FILLER = re.compile(r"^(the )?user\s+(is\s+|has\s+|was\s+)?", re.IGNORECASE)
 _PUNCT = re.compile(r"[^\w\s]", re.UNICODE)
@@ -141,7 +173,9 @@ def evaluate(category: str, importance: float, statement: str) -> Candidate:
     return Candidate(True, cat, round(score, 3), text)
 
 
-def corroborated_importance(category: str, old_importance: float, new_importance: float) -> float:
+def corroborated_importance(
+    category: str, old_importance: float, new_importance: float
+) -> float:
     """Importance of a memory seen again in a DIFFERENT conversation. Only this raises an interest above
     its cap; repetition inside one conversation never does."""
     best = max(float(old_importance), float(new_importance))
@@ -150,5 +184,9 @@ def corroborated_importance(category: str, old_importance: float, new_importance
     return round(min(cap, boosted), 3)
 
 
-def other_conversation(old_conversation_id: Optional[str], new_conversation_id: str) -> bool:
-    return bool(old_conversation_id) and str(old_conversation_id) != str(new_conversation_id)
+def other_conversation(
+    old_conversation_id: Optional[str], new_conversation_id: str
+) -> bool:
+    return bool(old_conversation_id) and str(old_conversation_id) != str(
+        new_conversation_id
+    )

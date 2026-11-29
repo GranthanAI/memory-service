@@ -2,11 +2,13 @@ import time
 from types import TracebackType
 from typing import Optional, Type
 
+
 class Timer:
     """
     Context manager to measure the execution latency of code blocks.
     Exposes `elapsed` property in seconds.
     """
+
     def __init__(self) -> None:
         self.start_time: float = 0.0
         self.end_time: float = 0.0
@@ -20,7 +22,7 @@ class Timer:
         self,
         exc_type: Optional[Type[BaseException]],
         exc_val: Optional[BaseException],
-        exc_tb: Optional[TracebackType]
+        exc_tb: Optional[TracebackType],
     ) -> bool:
         self.end_time = time.perf_counter()
         self.elapsed = self.end_time - self.start_time

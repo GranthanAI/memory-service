@@ -9,20 +9,21 @@ recent message serialization, and DLQ execution.
 import asyncio
 import json
 import uuid
-import pytest
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from app.db.cassandra import get_session
-from app.db.session import initialize_db_sessions, close_db_sessions
-from app.models.memory import MemoryState
-from app.repositories.cassandra_repository import CassandraRepository
-from app.repositories.processed_event_repository import ProcessedEventRepository
-from app.repositories.redis_repository import RedisRepository
-from app.repositories.memory_repository import MemoryRepository
-from app.services.snapshot_service import SnapshotService
+from app.db.session import close_db_sessions, initialize_db_sessions
 from app.events.dispatcher import EventDispatcher
 from app.events.retry_scheduler import RetryScheduler
+from app.models.memory import MemoryState
+from app.repositories.cassandra_repository import CassandraRepository
+from app.repositories.memory_repository import MemoryRepository
+from app.repositories.processed_event_repository import ProcessedEventRepository
+from app.repositories.redis_repository import RedisRepository
+from app.services.snapshot_service import SnapshotService
 
 
 def run_async(coro):
@@ -47,19 +48,19 @@ def setup_integration_db():
 def clean_pipeline_tables():
     """Clears relevant Cassandra tables before and after tests."""
     session = get_session()
-    
+
     tables = [
         "processed_events",
         "conversation_snapshots",
         "conversation_recent_messages",
         "outbox_jobs",
-        "retry_jobs"
+        "retry_jobs",
     ]
     for table in tables:
         session.execute(f"TRUNCATE {table}")
-        
+
     yield
-    
+
     for table in tables:
         session.execute(f"TRUNCATE {table}")
 
@@ -80,7 +81,7 @@ async def test_event_dispatcher_and_idempotency_integration(clean_pipeline_table
     redis_repo.get_recent_messages = AsyncMock(return_value=None)
     redis_repo.set_recent_messages = AsyncMock()
     redis_repo.invalidate_conversation = AsyncMock()
-    
+
     memory_repo = MemoryRepository(cassandra_repo, redis_repo)
     snapshot_service = SnapshotService(session, redis_repo)
 
@@ -89,7 +90,7 @@ async def test_event_dispatcher_and_idempotency_integration(clean_pipeline_table
         processed_event_repo=processed_event_repo,
         memory_repo=memory_repo,
         snapshot_service=snapshot_service,
-        summary_threshold=2
+        summary_threshold=2,
     )
 
     conversation_id = f"conv-{uuid.uuid4()}"
@@ -105,8 +106,8 @@ async def test_event_dispatcher_and_idempotency_integration(clean_pipeline_table
             "message_id": f"msg-{uuid.uuid4()}",
             "role": "user",
             "content": "First integration message",
-            "created_at": datetime.now(timezone.utc).isoformat()
-        }
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        },
     }
 
     # 1. Dispatch first event
@@ -150,8 +151,8 @@ async def test_event_dispatcher_and_idempotency_integration(clean_pipeline_table
             "message_id": f"msg-{uuid.uuid4()}",
             "role": "assistant",
             "content": "Assistant replies",
-            "created_at": datetime.now(timezone.utc).isoformat()
-        }
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        },
     }
 
     await dispatcher.dispatch(raw_event_2)
@@ -182,7 +183,7 @@ async def test_retry_scheduler_dlq_integration(clean_pipeline_tables):
     # Seed a job with retry_count = max_retry
     job_id = uuid.uuid4()
     next_retry = datetime.now(timezone.utc) - timedelta(seconds=1)
-    
+
     job = {
         "status": "PENDING",
         "next_retry": next_retry,
@@ -192,7 +193,7 @@ async def test_retry_scheduler_dlq_integration(clean_pipeline_tables):
         "retry_count": 3,
         "max_retry": 3,
         "last_error": "Milvus disconnected",
-        "created_at": datetime.now(timezone.utc) - timedelta(minutes=5)
+        "created_at": datetime.now(timezone.utc) - timedelta(minutes=5),
     }
 
     cassandra_repo.insert_retry_job(job)
@@ -207,17 +208,21 @@ async def test_retry_scheduler_dlq_integration(clean_pipeline_tables):
     assert kwargs["conversation_id"] == "conv-dlq"
 
     # Verify original PROCESSING job is deleted
-    processing_rows = list(session.execute(
-        "SELECT job_id FROM retry_jobs WHERE status = 'PROCESSING' AND job_id = %s ALLOW FILTERING",
-        [job_id]
-    ))
+    processing_rows = list(
+        session.execute(
+            "SELECT job_id FROM retry_jobs WHERE status = 'PROCESSING' AND job_id = %s ALLOW FILTERING",
+            [job_id],
+        )
+    )
     assert len(processing_rows) == 0
 
     # Verify FAILED row is written
-    failed_rows = list(session.execute(
-        "SELECT job_id, last_error FROM retry_jobs WHERE status = 'FAILED' AND job_id = %s ALLOW FILTERING",
-        [job_id]
-    ))
+    failed_rows = list(
+        session.execute(
+            "SELECT job_id, last_error FROM retry_jobs WHERE status = 'FAILED' AND job_id = %s ALLOW FILTERING",
+            [job_id],
+        )
+    )
     assert len(failed_rows) == 1
     assert failed_rows[0].job_id == job_id
     assert "Max retries exhausted" in failed_rows[0].last_error

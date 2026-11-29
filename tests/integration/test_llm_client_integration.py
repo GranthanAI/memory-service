@@ -10,16 +10,17 @@ import asyncio
 import socket
 import time
 from unittest.mock import patch
-import pytest
+
 import grpc
+import pytest
 from grpc import aio as grpc_aio
 
 from app.clients.llm_client import AsyncGRPCConnectionPool, LLMClient
 from app.core.config import settings
 from app.core.exceptions import CircuitBreakerOpenException
 
-
 # --- Mock Protobuf-less gRPC Server implementation ---
+
 
 class GenericHandler(grpc.RpcMethodHandler):
     def __init__(self, unary_unary_fn):
@@ -35,6 +36,7 @@ class MockGrpcServer:
     Real TCP-bound gRPC server that uses a generic RPC handler to intercept calls
     without requiring precompiled pb2 modules.
     """
+
     def __init__(self, port: int):
         self.port = port
         self.server = None
@@ -50,7 +52,7 @@ class MockGrpcServer:
 
     async def start(self):
         self.server = grpc_aio.server()
-        
+
         class GenericService(grpc.GenericRpcHandler):
             def service(self_, handler_call_details):
                 return GenericHandler(self._handle_call)
@@ -74,6 +76,7 @@ def get_free_port() -> int:
 
 
 # --- Integration Tests ---
+
 
 @pytest.fixture
 def test_port():
@@ -101,7 +104,7 @@ async def test_llm_client_and_pool_integration(test_port):
         fn = channel.unary_unary(
             "/MockLLMService/Predict",
             request_serializer=lambda x: x,
-            response_deserializer=lambda x: x
+            response_deserializer=lambda x: x,
         )
         return await fn(payload)
 
@@ -111,21 +114,27 @@ async def test_llm_client_and_pool_integration(test_port):
     assert llm_client.state == "CLOSED"
 
     # Configure small breaker thresholds for fast tests
-    with patch.object(settings, "CB_FAILURE_THRESHOLD", 2), \
-         patch.object(settings, "CB_RECOVERY_TIMEOUT_SECONDS", 0.15), \
-         patch.object(settings, "CB_HALF_OPEN_LIMIT", 1), \
-         patch.object(settings, "GRPC_HEALTH_CHECK_INTERVAL_SECONDS", 0.05):
+    with (
+        patch.object(settings, "CB_FAILURE_THRESHOLD", 2),
+        patch.object(settings, "CB_RECOVERY_TIMEOUT_SECONDS", 0.15),
+        patch.object(settings, "CB_HALF_OPEN_LIMIT", 1),
+        patch.object(settings, "GRPC_HEALTH_CHECK_INTERVAL_SECONDS", 0.05),
+    ):
 
         # 5. Make server fail requests to trip the breaker
         server.fail_requests = True
 
         with pytest.raises(grpc.RpcError):
-            await llm_client.call_with_circuit_breaker(predict_stub, b"prompt")  # Fail 1
+            await llm_client.call_with_circuit_breaker(
+                predict_stub, b"prompt"
+            )  # Fail 1
         assert llm_client.failures == 1
         assert llm_client.state == "CLOSED"
 
         with pytest.raises(grpc.RpcError):
-            await llm_client.call_with_circuit_breaker(predict_stub, b"prompt")  # Fail 2 -> trips OPEN
+            await llm_client.call_with_circuit_breaker(
+                predict_stub, b"prompt"
+            )  # Fail 2 -> trips OPEN
         assert llm_client.failures == 2
         assert llm_client.state == "OPEN"
 
@@ -149,7 +158,9 @@ async def test_llm_client_and_pool_integration(test_port):
         await asyncio.sleep(0.1)
 
         # 10. Invoke call -> transitions breaker OPEN -> HALF_OPEN -> CLOSED (since limit = 1)
-        res_recovered = await llm_client.call_with_circuit_breaker(predict_stub, b"prompt")
+        res_recovered = await llm_client.call_with_circuit_breaker(
+            predict_stub, b"prompt"
+        )
         assert res_recovered == b"mock-llm-response"
         assert llm_client.state == "CLOSED"
         assert llm_client.failures == 0

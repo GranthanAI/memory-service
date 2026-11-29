@@ -27,7 +27,8 @@ import time
 from collections import Counter
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from app.core.config import SystemSettings, settings as default_settings
+from app.core.config import SystemSettings
+from app.core.config import settings as default_settings
 from app.core.metrics import HISTORY_SEARCH, HISTORY_SEARCH_SECONDS
 from app.services.summary_service import message_key
 from app.utils.token_counter import TokenCounter
@@ -43,7 +44,8 @@ RECALL_CUES = re.compile(
     r"\b(earlier|before|previously|previous|last time|originally|at the start|at the beginning|back when|"
     r"we (?:decided|agreed|discussed|said|talked)|you (?:said|told|mentioned|suggested|wrote)|i (?:said|told|mentioned|wrote)|"
     r"remind me|recall|remember|exact(?:ly)?|verbatim|word for word|the error|stack ?trace|that (?:message|error|code|name))\b",
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 _WORD = re.compile(r"\w[\w.\-/:]*\w|\w", re.UNICODE)
 MIN_CONTENT_CHARS = 15
 
@@ -51,23 +53,40 @@ MIN_CONTENT_CHARS = 15
 def _terms(text: str) -> List[str]:
     out: List[str] = []
     for raw in _WORD.findall((text or "").lower()):
-        parts = [raw] + ([p for p in re.split(r"[.\-/:_]", raw) if len(p) >= 3] if re.search(r"[.\-/:_]", raw) else [])
+        parts = [raw] + (
+            [p for p in re.split(r"[.\-/:_]", raw) if len(p) >= 3]
+            if re.search(r"[.\-/:_]", raw)
+            else []
+        )
         for tok in parts:
-            if tok in STOPWORDS or (tok.isdigit() and len(tok) < 3) or (tok.isalpha() and len(tok) < 3):
+            if (
+                tok in STOPWORDS
+                or (tok.isdigit() and len(tok) < 3)
+                or (tok.isalpha() and len(tok) < 3)
+            ):
                 continue
             out.append(tok)
     return out
 
 
 class HistorySearch:
-    def __init__(self, cassandra_repo, counter: Optional[TokenCounter] = None,
-                 cfg: SystemSettings = default_settings) -> None:
+    def __init__(
+        self,
+        cassandra_repo,
+        counter: Optional[TokenCounter] = None,
+        cfg: SystemSettings = default_settings,
+    ) -> None:
         self.repo = cassandra_repo
         self.counter = counter or TokenCounter()
         self.cfg = cfg
 
-    async def find(self, conversation_id: str, query: Optional[str], exclude_ids: Set[str],
-                   older_than: Optional[Tuple[Any, str]] = None) -> List[Dict[str, Any]]:
+    async def find(
+        self,
+        conversation_id: str,
+        query: Optional[str],
+        exclude_ids: Set[str],
+        older_than: Optional[Tuple[Any, str]] = None,
+    ) -> List[Dict[str, Any]]:
         """Excerpts (oldest first) relevant to `query`, drawn from messages older than `older_than` (a message key) and
         not in `exclude_ids`. Returns [] when nothing qualifies."""
         if not self.cfg.HISTORY_SEARCH_ENABLED or not (query or "").strip():
@@ -80,7 +99,11 @@ class HistorySearch:
             if len(qterms) < 2 and not recall:
                 HISTORY_SEARCH.labels(outcome="skipped").inc()
                 return []
-            rows = await asyncio.to_thread(self.repo.get_recent_messages, conversation_id, self.cfg.HISTORY_SEARCH_MAX_MESSAGES)
+            rows = await asyncio.to_thread(
+                self.repo.get_recent_messages,
+                conversation_id,
+                self.cfg.HISTORY_SEARCH_MAX_MESSAGES,
+            )
             hits = self._rank(rows, qterms, query, recall, exclude_ids, older_than)
             result = self._excerpts(rows, hits, exclude_ids)
             HISTORY_SEARCH.labels(outcome="hit" if result else "miss").inc()
@@ -93,11 +116,16 @@ class HistorySearch:
 
     # ─── scoring ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-    def _rank(self, rows, qterms, query, recall, exclude_ids, older_than) -> List[Dict[str, Any]]:
-        candidates = [m for m in rows
-                      if str(m.get("message_id")) not in exclude_ids
-                      and len(str(m.get("content") or "").strip()) >= MIN_CONTENT_CHARS
-                      and (older_than is None or message_key(m) < older_than)]
+    def _rank(
+        self, rows, qterms, query, recall, exclude_ids, older_than
+    ) -> List[Dict[str, Any]]:
+        candidates = [
+            m
+            for m in rows
+            if str(m.get("message_id")) not in exclude_ids
+            and len(str(m.get("content") or "").strip()) >= MIN_CONTENT_CHARS
+            and (older_than is None or message_key(m) < older_than)
+        ]
         if not candidates or not qterms:
             return []
         docs = [(m, Counter(_terms(str(m.get("content") or "")))) for m in candidates]
@@ -105,7 +133,11 @@ class HistorySearch:
         df = {t: sum(1 for _, tf in docs if t in tf) for t in qterms}
         idf = {t: math.log(1.0 + n / (1.0 + df[t])) for t in qterms}
         total = sum(idf.values()) or 1.0
-        floor = self.cfg.HISTORY_SEARCH_RECALL_MIN_COVERAGE if recall else self.cfg.HISTORY_SEARCH_MIN_COVERAGE
+        floor = (
+            self.cfg.HISTORY_SEARCH_RECALL_MIN_COVERAGE
+            if recall
+            else self.cfg.HISTORY_SEARCH_MIN_COVERAGE
+        )
         phrase = " ".join(_terms(query)[:6])
         scored = []
         for m, tf in docs:
@@ -115,12 +147,17 @@ class HistorySearch:
             coverage = sum(idf[t] for t in matched) / total
             text = str(m.get("content") or "").lower()
             if len(qterms) >= 2 and phrase and phrase in " ".join(_terms(text)):
-                coverage += 0.15                                        # the question's own wording appears
-            if any(any(c.isdigit() for c in t) or any(c in t for c in "._-/:") for t in matched):
-                coverage += 0.1                                         # identifier / code / error-like term matched
+                coverage += 0.15  # the question's own wording appears
+            if any(
+                any(c.isdigit() for c in t) or any(c in t for c in "._-/:")
+                for t in matched
+            ):
+                coverage += 0.1  # identifier / code / error-like term matched
             if coverage >= floor:
                 scored.append((min(1.0, coverage), message_key(m), m))
-        scored.sort(key=lambda x: (x[0], x[1]), reverse=True)           # best match first, newer wins ties
+        scored.sort(
+            key=lambda x: (x[0], x[1]), reverse=True
+        )  # best match first, newer wins ties
         return [m for _, _, m in scored[: self.cfg.HISTORY_SEARCH_TOP_K]]
 
     # ─── excerpts: a hit plus its question/answer partner, clipped, bounded in total ─────────────────────────────────
@@ -140,13 +177,18 @@ class HistorySearch:
             group = [hit]
             if 0 <= partner_index < len(ordered):
                 partner = ordered[partner_index]
-                if (str(partner.get("message_id")) not in exclude_ids and partner.get("role") != hit.get("role")):
+                if str(partner.get("message_id")) not in exclude_ids and partner.get(
+                    "role"
+                ) != hit.get("role"):
                     group.append(partner)
             for m in sorted(group, key=message_key):
                 mid = str(m.get("message_id"))
                 if mid in picked:
                     continue
-                text = self.counter.clip(str(m.get("content") or "").strip(), self.cfg.HISTORY_RESULT_MAX_TOKENS)
+                text = self.counter.clip(
+                    str(m.get("content") or "").strip(),
+                    self.cfg.HISTORY_RESULT_MAX_TOKENS,
+                )
                 cost = self.counter.count(text) + 4
                 if cost > budget:
                     continue

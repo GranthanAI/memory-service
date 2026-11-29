@@ -38,12 +38,14 @@ class AsyncGRPCConnectionPool:
         """
         Populates the connection pool and starts the background health check loop.
         """
-        logger.info(f"Initializing gRPC connection pool targeting {self.target} with size {self.pool_size}")
+        logger.info(
+            f"Initializing gRPC connection pool targeting {self.target} with size {self.pool_size}"
+        )
         async with self._lock:
             for _ in range(self.pool_size):
                 channel = self._create_channel()
                 self._channels.append(channel)
-            
+
             self._closed = False
             self._health_task = asyncio.create_task(self._health_check_loop())
 
@@ -54,11 +56,11 @@ class AsyncGRPCConnectionPool:
         return grpc_aio.insecure_channel(
             self.target,
             options=[
-                ('grpc.keepalive_time_ms', 30000),
-                ('grpc.keepalive_timeout_ms', 10000),
-                ('grpc.keepalive_permit_without_calls', 1),
-                ('grpc.max_receive_message_length', 10 * 1024 * 1024),
-            ]
+                ("grpc.keepalive_time_ms", 30000),
+                ("grpc.keepalive_timeout_ms", 10000),
+                ("grpc.keepalive_permit_without_calls", 1),
+                ("grpc.max_receive_message_length", 10 * 1024 * 1024),
+            ],
         )
 
     async def get_channel(self) -> grpc_aio.Channel:
@@ -84,11 +86,13 @@ class AsyncGRPCConnectionPool:
         while not self._closed:
             try:
                 await asyncio.sleep(settings.GRPC_HEALTH_CHECK_INTERVAL_SECONDS)
-                
+
                 async with self._lock:
                     for i, channel in enumerate(self._channels):
                         if channel is None:
-                            logger.info(f"gRPC channel at index {i} is None. Spawning replacement.")
+                            logger.info(
+                                f"gRPC channel at index {i} is None. Spawning replacement."
+                            )
                             self._channels[i] = self._create_channel()
                         else:
                             try:
@@ -100,18 +104,24 @@ class AsyncGRPCConnectionPool:
                                     try:
                                         await channel.close()
                                     except Exception as ce:
-                                        logger.debug(f"Ignored channel close exception: {ce}")
-                                    
+                                        logger.debug(
+                                            f"Ignored channel close exception: {ce}"
+                                        )
+
                                     self._channels[i] = self._create_channel()
                             except Exception as e:
-                                logger.error(f"Error checking state of gRPC channel {i}: {e}")
+                                logger.error(
+                                    f"Error checking state of gRPC channel {i}: {e}"
+                                )
                                 # Replace the channel if checking state throws unexpected exceptions
                                 self._channels[i] = self._create_channel()
 
             except asyncio.CancelledError:
                 break
             except Exception as outer_err:
-                logger.error(f"Unexpected error in gRPC pool health check loop: {outer_err}")
+                logger.error(
+                    f"Unexpected error in gRPC pool health check loop: {outer_err}"
+                )
                 await asyncio.sleep(1.0)  # Avoid tight fail loop if sleep fails
 
     async def close(self) -> None:
@@ -173,9 +183,13 @@ class LLMClient:
                 if elapsed > settings.CB_RECOVERY_TIMEOUT_SECONDS:
                     self._state = "HALF_OPEN"
                     self._successes_in_half_open = 0
-                    logger.info("Circuit breaker recovery timeout expired. Transitioned to HALF_OPEN probe state.")
+                    logger.info(
+                        "Circuit breaker recovery timeout expired. Transitioned to HALF_OPEN probe state."
+                    )
                 else:
-                    logger.warning(f"Rejecting gRPC call: Circuit breaker is OPEN for LLM service. Cool down: {elapsed:.2f}s")
+                    logger.warning(
+                        f"Rejecting gRPC call: Circuit breaker is OPEN for LLM service. Cool down: {elapsed:.2f}s"
+                    )
                     raise CircuitBreakerOpenException("llm-service")
 
         # 2. Acquire a channel and invoke target stub
@@ -192,7 +206,9 @@ class LLMClient:
                         self._state = "CLOSED"
                         self._failures = 0
                         self._successes_in_half_open = 0
-                        logger.info("Circuit breaker probe succeeded. Recovered state to CLOSED.")
+                        logger.info(
+                            "Circuit breaker probe succeeded. Recovered state to CLOSED."
+                        )
                 elif self._state == "CLOSED":
                     self._failures = 0  # Reset sequential count
 
@@ -211,7 +227,10 @@ class LLMClient:
                     logger.critical(
                         f"Circuit breaker probe call FAILED in HALF_OPEN. Tripping back to OPEN. Error: {e}"
                     )
-                elif self._state == "CLOSED" and self._failures >= settings.CB_FAILURE_THRESHOLD:
+                elif (
+                    self._state == "CLOSED"
+                    and self._failures >= settings.CB_FAILURE_THRESHOLD
+                ):
                     self._state = "OPEN"
                     logger.critical(
                         f"Circuit breaker tripped to OPEN after {self._failures} consecutive failures. Error: {e}"

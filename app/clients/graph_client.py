@@ -9,6 +9,7 @@ import asyncio
 import logging
 import time
 from typing import Any, Dict, List, Optional
+
 import httpx
 
 from app.core.config import settings
@@ -28,7 +29,7 @@ class GraphClient:
         self.base_url = base_url
         self.timeout_seconds = settings.GRAPH_SERVICE_TIMEOUT_MS / 1000.0
         self.client: Optional[httpx.AsyncClient] = None
-        
+
         # Circuit breaker state
         self._state = "CLOSED"  # CLOSED | OPEN | HALF_OPEN
         self._failures = 0
@@ -51,7 +52,7 @@ class GraphClient:
         if self.client is None:
             self.client = httpx.AsyncClient(
                 limits=httpx.Limits(max_connections=50, max_keepalive_connections=20),
-                timeout=httpx.Timeout(self.timeout_seconds)
+                timeout=httpx.Timeout(self.timeout_seconds),
             )
             logger.info("GraphClient connection pool initialized.")
 
@@ -62,40 +63,51 @@ class GraphClient:
             self.client = None
             logger.info("GraphClient connection pool closed.")
 
-    async def _request_with_retry(self, method: str, url: str, **kwargs) -> httpx.Response:
+    async def _request_with_retry(
+        self, method: str, url: str, **kwargs
+    ) -> httpx.Response:
         """
         Executes HTTP requests with exponential backoff retries for transient failures.
         Transient failures include connection failures, request timeouts, and server errors (5xx).
         """
         max_attempts = 3
         base_delay = 0.5
-        
+
         for attempt in range(1, max_attempts + 1):
             try:
                 # Ensure client is connected
                 if self.client is None:
                     await self.connect()
-                
+
                 response = await self.client.request(method, url, **kwargs)
                 if response.status_code >= 500:
                     response.raise_for_status()
                 return response
-            except (httpx.TimeoutException, httpx.NetworkError, httpx.HTTPStatusError) as e:
+            except (
+                httpx.TimeoutException,
+                httpx.NetworkError,
+                httpx.HTTPStatusError,
+            ) as e:
                 # Do not retry for non-server client status errors (e.g. 4xx) unless it's a request timeout
-                if isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500:
+                if (
+                    isinstance(e, httpx.HTTPStatusError)
+                    and e.response.status_code < 500
+                ):
                     raise e
-                
+
                 if attempt == max_attempts:
-                    logger.error(f"Graph request failed after {max_attempts} attempts: {e}")
+                    logger.error(
+                        f"Graph request failed after {max_attempts} attempts: {e}"
+                    )
                     raise e
-                
+
                 delay = base_delay * (2 ** (attempt - 1))
                 logger.warning(
                     f"Transient HTTP error on attempt {attempt}/{max_attempts}: {e}. "
                     f"Retrying in {delay:.2f}s..."
                 )
                 await asyncio.sleep(delay)
-        
+
         raise RuntimeError("Request failed after exhausting retries.")
 
     async def get_ancestors(self, conversation_id: str) -> List[Dict[str, Any]]:
@@ -114,7 +126,9 @@ class GraphClient:
                 if elapsed > settings.CB_RECOVERY_TIMEOUT_SECONDS:
                     self._state = "HALF_OPEN"
                     self._successes_in_half_open = 0
-                    logger.info("Circuit breaker recovery timeout expired. Transitioned to HALF_OPEN probe state.")
+                    logger.info(
+                        "Circuit breaker recovery timeout expired. Transitioned to HALF_OPEN probe state."
+                    )
                 else:
                     logger.warning(
                         f"Rejecting HTTP call: Circuit breaker is OPEN for Graph service. Cool down: {elapsed:.2f}s"
@@ -136,7 +150,9 @@ class GraphClient:
                         self._state = "CLOSED"
                         self._failures = 0
                         self._successes_in_half_open = 0
-                        logger.info("Circuit breaker probe succeeded. Recovered state to CLOSED.")
+                        logger.info(
+                            "Circuit breaker probe succeeded. Recovered state to CLOSED."
+                        )
                 elif self._state == "CLOSED":
                     self._failures = 0  # Reset sequential count
 
@@ -155,7 +171,10 @@ class GraphClient:
                     logger.critical(
                         f"Circuit breaker probe call FAILED in HALF_OPEN. Tripping back to OPEN. Error: {e}"
                     )
-                elif self._state == "CLOSED" and self._failures >= settings.CB_FAILURE_THRESHOLD:
+                elif (
+                    self._state == "CLOSED"
+                    and self._failures >= settings.CB_FAILURE_THRESHOLD
+                ):
                     self._state = "OPEN"
                     logger.critical(
                         f"Circuit breaker tripped to OPEN after {self._failures} consecutive failures. Error: {e}"

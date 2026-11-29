@@ -11,7 +11,11 @@ import json
 import logging
 from typing import Optional
 
-from app.clients.billing_client import BillingClient, BillingUnavailable, EntitlementsData
+from app.clients.billing_client import (
+    BillingClient,
+    BillingUnavailable,
+    EntitlementsData,
+)
 from app.core.config import settings
 from app.core.plan_defaults import FREE_LIMITS
 
@@ -27,7 +31,12 @@ def stale_key(user_id) -> str:
 
 
 def free_entitlements(user_id) -> EntitlementsData:
-    return EntitlementsData(user_id=str(user_id), plan_code="free", limits=dict(FREE_LIMITS), source="free_fallback")
+    return EntitlementsData(
+        user_id=str(user_id),
+        plan_code="free",
+        limits=dict(FREE_LIMITS),
+        source="free_fallback",
+    )
 
 
 def limit_of(ent: EntitlementsData, name: str) -> int:
@@ -83,7 +92,11 @@ class EntitlementsService:
             return
         try:
             raw = json.dumps(ent.to_json())
-            await self.redis.set(cache_key(uid), raw, ex=settings.ENTITLEMENTS_CACHE_SECONDS)
-            await self.redis.set(stale_key(uid), raw, ex=settings.ENTITLEMENTS_STALE_SECONDS)
+            await self.redis.set(
+                cache_key(uid), raw, ex=settings.ENTITLEMENTS_CACHE_SECONDS
+            )
+            await self.redis.set(
+                stale_key(uid), raw, ex=settings.ENTITLEMENTS_STALE_SECONDS
+            )
         except Exception as e:  # noqa: BLE001
             logger.warning("entitlements_cache_write_failed: %s", e)

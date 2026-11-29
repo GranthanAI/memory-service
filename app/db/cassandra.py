@@ -28,7 +28,7 @@ import logging
 from typing import List, Optional
 
 from cassandra import ConsistencyLevel
-from cassandra.cluster import Cluster, Session, ExecutionProfile, EXEC_PROFILE_DEFAULT
+from cassandra.cluster import EXEC_PROFILE_DEFAULT, Cluster, ExecutionProfile, Session
 from cassandra.policies import DCAwareRoundRobinPolicy, RetryPolicy
 from cassandra.query import SimpleStatement, Statement
 
@@ -42,7 +42,8 @@ class ConsistencySession:
     """Thin proxy over a driver Session that applies CASSANDRA_CONSISTENCY_READ to SELECTs.
 
     Everything else (writes, batches, LWTs) uses the cluster's default execution profile, which carries
-    CASSANDRA_CONSISTENCY_WRITE and CASSANDRA_SERIAL_CONSISTENCY. All other attributes are delegated unchanged."""
+    CASSANDRA_CONSISTENCY_WRITE and CASSANDRA_SERIAL_CONSISTENCY. All other attributes are delegated unchanged.
+    """
 
     def __init__(self, session: Session, read_cl: int):
         self._session = session
@@ -61,8 +62,16 @@ class ConsistencySession:
 
     def _apply(self, query):
         if isinstance(query, str):
-            return SimpleStatement(query, consistency_level=self._read_cl) if is_read_query(query) else query
-        if isinstance(query, Statement) and query.consistency_level is None and is_read_query(self._query_text(query)):
+            return (
+                SimpleStatement(query, consistency_level=self._read_cl)
+                if is_read_query(query)
+                else query
+            )
+        if (
+            isinstance(query, Statement)
+            and query.consistency_level is None
+            and is_read_query(self._query_text(query))
+        ):
             query.consistency_level = self._read_cl
         return query
 
@@ -77,6 +86,7 @@ class ConsistencySession:
 
     def execute_async(self, query, *args, **kwargs):
         return self._session.execute_async(self._apply(query), *args, **kwargs)
+
 
 # Global references — initialized once during startup
 _cluster: Optional[Cluster] = None
@@ -103,7 +113,6 @@ _DDL_STATEMENTS = [
         PRIMARY KEY (conversation_id)
     );
     """,
-
     # Table 2: Conversation Summaries (versioned)
     """
     CREATE TABLE IF NOT EXISTS conversation_summaries (
@@ -118,7 +127,6 @@ _DDL_STATEMENTS = [
         PRIMARY KEY (conversation_id)
     );
     """,
-
     # Table 3: Idempotency Registry
     # 7-day TTL covers Kafka replay window. Prevents duplicate event processing.
     """
@@ -129,7 +137,6 @@ _DDL_STATEMENTS = [
         PRIMARY KEY (event_id)
     ) WITH default_time_to_live = 604800;
     """,
-
     # Table 4: Outbox Jobs
     # Partitioned by status for efficient PENDING row polling.
     # LWT is used to transition PENDING → PROCESSING atomically.
@@ -147,7 +154,6 @@ _DDL_STATEMENTS = [
         PRIMARY KEY (status, created_at, job_id)
     ) WITH CLUSTERING ORDER BY (created_at ASC, job_id ASC);
     """,
-
     # Table 5: Outbox Processing Index
     # Avoids ALLOW FILTERING on outbox_jobs for stale PROCESSING reaping.
     # Cleanup worker queries this table by (claimed_date, claimed_at) range.
@@ -162,7 +168,6 @@ _DDL_STATEMENTS = [
         PRIMARY KEY ((claimed_date), claimed_at, job_id)
     ) WITH CLUSTERING ORDER BY (claimed_at ASC, job_id ASC);
     """,
-
     # Table 6: Retry Jobs
     # Tracks failed background jobs for retry scheduling and DLQ.
     # max_retry is per-job-type configurable (summary=5, embedding=2, etc.)
@@ -180,7 +185,6 @@ _DDL_STATEMENTS = [
         PRIMARY KEY ((status), next_retry, job_id)
     ) WITH CLUSTERING ORDER BY (next_retry ASC, job_id ASC);
     """,
-
     # Table 7: User Facts (Long-Term Memory)
     # Partitioned by (user_id, category) for fast category-scoped lookups.
     """
@@ -198,7 +202,6 @@ _DDL_STATEMENTS = [
         PRIMARY KEY ((user_id, category), fact_id)
     ) WITH CLUSTERING ORDER BY (fact_id ASC);
     """,
-
     # Table 8: Recent Message Window (Short-Term Memory Durable Backup)
     # Redis is the hot cache. This is the durable fallback.
     # Addresses the Kafka retention gap: Kafka retention = 7 days,
@@ -245,6 +248,7 @@ _USER_CONTROLS_DDL = [
 
 # ─── Lifecycle Functions ──────────────────────────────────────────────────────
 
+
 def connect_cassandra() -> None:
     """
     Creates the global Cassandra Cluster + Session.
@@ -256,13 +260,21 @@ def connect_cassandra() -> None:
     contact_points: List[str] = [
         h.strip() for h in settings.CASSANDRA_HOSTS.split(",") if h.strip()
     ]
-    logger.info(f"Connecting to Cassandra at {contact_points}:{settings.CASSANDRA_PORT}")
+    logger.info(
+        f"Connecting to Cassandra at {contact_points}:{settings.CASSANDRA_PORT}"
+    )
 
     profile = ExecutionProfile(
-        load_balancing_policy=DCAwareRoundRobinPolicy(local_dc=settings.CASSANDRA_LOCAL_DC),
+        load_balancing_policy=DCAwareRoundRobinPolicy(
+            local_dc=settings.CASSANDRA_LOCAL_DC
+        ),
         retry_policy=RetryPolicy(),
-        consistency_level=ConsistencyLevel.name_to_value[settings.CASSANDRA_CONSISTENCY_WRITE],
-        serial_consistency_level=ConsistencyLevel.name_to_value[settings.CASSANDRA_SERIAL_CONSISTENCY],
+        consistency_level=ConsistencyLevel.name_to_value[
+            settings.CASSANDRA_CONSISTENCY_WRITE
+        ],
+        serial_consistency_level=ConsistencyLevel.name_to_value[
+            settings.CASSANDRA_SERIAL_CONSISTENCY
+        ],
     )
     _cluster = Cluster(
         contact_points=contact_points,
@@ -275,14 +287,18 @@ def connect_cassandra() -> None:
     # Connect without keyspace to create it if it doesn't exist
     system_session = _cluster.connect()
     try:
-        logger.info(f"Creating keyspace '{settings.CASSANDRA_KEYSPACE}' if not exists...")
+        logger.info(
+            f"Creating keyspace '{settings.CASSANDRA_KEYSPACE}' if not exists..."
+        )
         system_session.execute(
             SimpleStatement(
                 keyspace_cql(
                     settings.CASSANDRA_KEYSPACE,
                     settings.CASSANDRA_REPLICATION_STRATEGY,
                     settings.CASSANDRA_LOCAL_DC,
-                    effective_replication_factor(settings.CASSANDRA_REPLICATION_FACTOR, settings.ENVIRONMENT),
+                    effective_replication_factor(
+                        settings.CASSANDRA_REPLICATION_FACTOR, settings.ENVIRONMENT
+                    ),
                 )
             )
         )
@@ -297,6 +313,7 @@ def connect_cassandra() -> None:
     logger.info(f"Cassandra session bound to keyspace '{settings.CASSANDRA_KEYSPACE}'.")
 
     from app.db.migrations import MigrationManager
+
     manager = MigrationManager(_session)
     manager.run_migrations()
     manager.validate_schema()

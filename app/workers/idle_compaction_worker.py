@@ -10,6 +10,7 @@ Activity is tracked in a Redis sorted set (`compact:idle`, score = last message 
 updated at ingestion. Claiming a due conversation is `ZREM` (exactly one worker removes it), so replicas never double-request.
 A conversation whose pipeline is busy (snapshot not ACTIVE) is put back and retried on a later sweep.
 """
+
 import asyncio
 import json
 import logging
@@ -40,8 +41,12 @@ class IdleCompactionWorker:
 
     def _has_unsummarized(self, conversation_id: str) -> bool:
         row = self.cassandra_repo.get_summary(conversation_id) or {}
-        fetched = self.cassandra_repo.get_recent_messages(conversation_id, limit=FETCH_LIMIT)
-        new, _gap = select_new_messages(fetched, row.get("through_message_id"), row.get("through_created_at"))
+        fetched = self.cassandra_repo.get_recent_messages(
+            conversation_id, limit=FETCH_LIMIT
+        )
+        new, _gap = select_new_messages(
+            fetched, row.get("through_message_id"), row.get("through_created_at")
+        )
         return bool(new)
 
     async def _requeue(self, member: str, now: float) -> None:
@@ -52,11 +57,13 @@ class IdleCompactionWorker:
         now = time.time() if now is None else now
         cutoff = now - settings.IDLE_COMPACTION_MINUTES * 60
         counts: Dict[str, int] = {}
-        members = await self.redis.zrangebyscore(IDLE_KEY, 0, cutoff, start=0, num=SWEEP_BATCH)
+        members = await self.redis.zrangebyscore(
+            IDLE_KEY, 0, cutoff, start=0, num=SWEEP_BATCH
+        )
         for member in members or []:
             member = member.decode() if isinstance(member, bytes) else member
             if not await self.redis.zrem(IDLE_KEY, member):
-                continue                                           # another replica claimed it
+                continue  # another replica claimed it
             outcome = await self._request_if_needed(member, now)
             counts[outcome] = counts.get(outcome, 0) + 1
             IDLE_COMPACTION_RESULTS.labels(outcome=outcome).inc()
@@ -71,18 +78,38 @@ class IdleCompactionWorker:
             if not snapshot:
                 return "no_snapshot"
             if str(snapshot.get("state")) != MemoryState.ACTIVE.value:
-                await self._requeue(member, now)                   # a pipeline run is in flight: look again later
+                await self._requeue(
+                    member, now
+                )  # a pipeline run is in flight: look again later
                 return "busy"
-            await self.memory_service.transition_state(conversation_id, MemoryState.SUMMARY_PENDING)
-            self.cassandra_repo.insert_outbox_job({
-                "status": "PENDING", "created_at": datetime.now(timezone.utc), "job_id": uuid.uuid4(),
-                "topic": settings.KAFKA_SUMMARY_TOPIC, "conversation_id": conversation_id,
-                "payload": json.dumps({"conversation_id": conversation_id, "user_id": user_id or snapshot.get("user_id"),
-                                       "version": int(snapshot.get("summary_version") or 0), "reason": "idle"}),
-                "attempt_count": 0})
+            await self.memory_service.transition_state(
+                conversation_id, MemoryState.SUMMARY_PENDING
+            )
+            self.cassandra_repo.insert_outbox_job(
+                {
+                    "status": "PENDING",
+                    "created_at": datetime.now(timezone.utc),
+                    "job_id": uuid.uuid4(),
+                    "topic": settings.KAFKA_SUMMARY_TOPIC,
+                    "conversation_id": conversation_id,
+                    "payload": json.dumps(
+                        {
+                            "conversation_id": conversation_id,
+                            "user_id": user_id or snapshot.get("user_id"),
+                            "version": int(snapshot.get("summary_version") or 0),
+                            "reason": "idle",
+                        }
+                    ),
+                    "attempt_count": 0,
+                }
+            )
             return "requested"
         except Exception as exc:
-            logger.warning("idle compaction for %s failed (%s); retrying later", conversation_id, type(exc).__name__)
+            logger.warning(
+                "idle compaction for %s failed (%s); retrying later",
+                conversation_id,
+                type(exc).__name__,
+            )
             try:
                 await self._requeue(member, now)
             except Exception:
@@ -94,7 +121,10 @@ class IdleCompactionWorker:
             return
         self.is_running = True
         self._task = asyncio.create_task(self._loop())
-        logger.info("IdleCompactionWorker started (idle after %s min).", settings.IDLE_COMPACTION_MINUTES)
+        logger.info(
+            "IdleCompactionWorker started (idle after %s min).",
+            settings.IDLE_COMPACTION_MINUTES,
+        )
 
     async def _loop(self) -> None:
         while self.is_running:

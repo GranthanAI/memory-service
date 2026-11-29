@@ -26,7 +26,7 @@ class RankingService:
         similarity: float,
         importance: float,
         created_at: Any,
-        now: Optional[datetime] = None
+        now: Optional[datetime] = None,
     ) -> float:
         """
         Calculates the combined ranking score for a single fact.
@@ -64,18 +64,27 @@ class RankingService:
         w_imp = settings.RETRIEVAL_WEIGHT_IMPORTANCE
 
         # 6. Apply scoring function
-        final_score = (w_sim * similarity) + (w_rec * recency_score) + (w_imp * importance)
+        final_score = (
+            (w_sim * similarity) + (w_rec * recency_score) + (w_imp * importance)
+        )
         return float(final_score)
 
     @staticmethod
     def recency_anchor(fact: Dict[str, Any]):
         """The most recent of last_confirmed / last_used, falling back to created_at."""
+
         def as_ts(value):
             if isinstance(value, datetime):
-                return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).timestamp()
+                return (
+                    value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+                ).timestamp()
             return float(value) if isinstance(value, (int, float)) else None
 
-        stamps = [t for t in (as_ts(fact.get("last_confirmed")), as_ts(fact.get("last_used"))) if t is not None]
+        stamps = [
+            t
+            for t in (as_ts(fact.get("last_confirmed")), as_ts(fact.get("last_used")))
+            if t is not None
+        ]
         return max(stamps) if stamps else fact.get("created_at")
 
     @classmethod
@@ -83,7 +92,7 @@ class RankingService:
         cls,
         facts: List[Dict[str, Any]],
         limit: Optional[int] = None,
-        now: Optional[datetime] = None
+        now: Optional[datetime] = None,
     ) -> List[Dict[str, Any]]:
         """
         Calculates scores for a list of facts, appends the score to each fact,
@@ -114,7 +123,7 @@ class RankingService:
                 similarity=similarity,
                 importance=importance,
                 created_at=created_at,
-                now=now
+                now=now,
             )
 
             # Copy fact to avoid mutating original list and insert final score

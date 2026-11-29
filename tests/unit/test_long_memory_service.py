@@ -11,8 +11,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.services.long_memory_service import LongMemoryService
 from app.core.config import settings
+from app.services.long_memory_service import LongMemoryService
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ async def test_merge_user_facts_skips_on_exact_match(mock_repos):
         "user_id": "user-123",
         "category": "preferences",
         "fact_id": uuid.uuid4(),
-        "statement": "User likes espresso."
+        "statement": "User likes espresso.",
     }
     cassandra_repo.get_facts.return_value = [existing_fact]
 
@@ -52,14 +52,12 @@ async def test_merge_user_facts_skips_on_exact_match(mock_repos):
             "statement": "user likes espresso.",  # case-insensitive match
             "category": "preferences",
             "importance": 0.9,
-            "vector": [0.1] * settings.VECTOR_DIMENSION
+            "vector": [0.1] * settings.VECTOR_DIMENSION,
         }
     ]
 
     stats = await service.merge_user_facts(
-        user_id="user-123",
-        conversation_id="conv-1",
-        incoming_facts=incoming_facts
+        user_id="user-123", conversation_id="conv-1", incoming_facts=incoming_facts
     )
 
     assert stats["skipped"] == 1
@@ -78,7 +76,7 @@ async def test_merge_user_facts_inserts_on_low_similarity(mock_repos):
     service = LongMemoryService(cassandra_repo, milvus_repo)
 
     cassandra_repo.get_facts.return_value = []
-    
+
     # Mock Milvus search returning a distant match (distance < threshold of 0.85)
     milvus_repo.search_facts.return_value = [
         {
@@ -86,7 +84,7 @@ async def test_merge_user_facts_inserts_on_low_similarity(mock_repos):
             "statement": "User plays tennis.",
             "importance": 0.5,
             "fact_version": 1,
-            "distance": 0.6  # Low similarity
+            "distance": 0.6,  # Low similarity
         }
     ]
 
@@ -95,14 +93,12 @@ async def test_merge_user_facts_inserts_on_low_similarity(mock_repos):
             "statement": "User likes espresso.",
             "category": "preferences",
             "importance": 0.8,
-            "vector": [0.1] * settings.VECTOR_DIMENSION
+            "vector": [0.1] * settings.VECTOR_DIMENSION,
         }
     ]
 
     stats = await service.merge_user_facts(
-        user_id="user-123",
-        conversation_id="conv-1",
-        incoming_facts=incoming_facts
+        user_id="user-123", conversation_id="conv-1", incoming_facts=incoming_facts
     )
 
     assert stats["inserted"] == 1
@@ -132,7 +128,7 @@ async def test_merge_user_facts_ignores_on_lower_importance(mock_repos):
             "statement": "User drinks dark roast coffee.",
             "importance": 0.9,  # Higher importance
             "fact_version": 1,
-            "distance": 0.92  # High similarity
+            "distance": 0.92,  # High similarity
         }
     ]
 
@@ -141,14 +137,12 @@ async def test_merge_user_facts_ignores_on_lower_importance(mock_repos):
             "statement": "User likes dark roast coffee.",
             "category": "preferences",
             "importance": 0.7,  # Lower importance
-            "vector": [0.1] * settings.VECTOR_DIMENSION
+            "vector": [0.1] * settings.VECTOR_DIMENSION,
         }
     ]
 
     stats = await service.merge_user_facts(
-        user_id="user-123",
-        conversation_id="conv-1",
-        incoming_facts=incoming_facts
+        user_id="user-123", conversation_id="conv-1", incoming_facts=incoming_facts
     )
 
     assert stats["ignored"] == 1
@@ -175,7 +169,7 @@ async def test_merge_user_facts_supersedes_on_higher_importance(mock_repos):
             "statement": "User lives in a flat in London.",
             "importance": 0.6,  # Lower importance
             "fact_version": 2,
-            "distance": 0.88  # High similarity
+            "distance": 0.88,  # High similarity
         }
     ]
 
@@ -184,14 +178,12 @@ async def test_merge_user_facts_supersedes_on_higher_importance(mock_repos):
             "statement": "User lives in a house in London.",
             "category": "preferences",
             "importance": 0.9,  # Higher importance
-            "vector": [0.1] * settings.VECTOR_DIMENSION
+            "vector": [0.1] * settings.VECTOR_DIMENSION,
         }
     ]
 
     stats = await service.merge_user_facts(
-        user_id="user-123",
-        conversation_id="conv-1",
-        incoming_facts=incoming_facts
+        user_id="user-123", conversation_id="conv-1", incoming_facts=incoming_facts
     )
 
     assert stats["superseded"] == 1
@@ -202,7 +194,9 @@ async def test_merge_user_facts_supersedes_on_higher_importance(mock_repos):
     cassandra_repo.retire_fact.assert_called_once()
     retire_args = cassandra_repo.retire_fact.call_args[0]
     assert retire_args[:3] == ("user-123", "preferences", existing_fact_id)
-    milvus_repo.delete_fact.assert_called_once_with("user-123", str(existing_fact_id))   # vector gone: never retrieved
+    milvus_repo.delete_fact.assert_called_once_with(
+        "user-123", str(existing_fact_id)
+    )  # vector gone: never retrieved
 
     # Verify new fact insertion with version incremented (2 + 1 = 3)
     cassandra_repo.upsert_fact.assert_called_once()

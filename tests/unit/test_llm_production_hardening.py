@@ -7,21 +7,21 @@ Validates metrics increments, log request tracing, rate limiting/concurrency, an
 
 import asyncio
 import uuid
-import pytest
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
 
-from app.main import app
 from app.core.config import settings
-from app.core.logging import var_trace_id, set_log_context, clear_log_context
-from app.core.metrics import LLM_REQUESTS, LLM_LATENCY, LLM_TOKENS
+from app.core.logging import clear_log_context, set_log_context, var_trace_id
+from app.core.metrics import LLM_LATENCY, LLM_REQUESTS, LLM_TOKENS
+from app.main import app
 from app.managers.llm_manager import LLMManager
-from app.services.llm_service import LLMService
-from app.schemas.llm import SummarizeRequest, LLMMessage, FactExtractRequest
 from app.providers.base import BaseLLMProvider
+from app.schemas.llm import FactExtractRequest, LLMMessage, SummarizeRequest
+from app.services.llm_service import LLMService
 
 
 @pytest.mark.asyncio
@@ -31,7 +31,7 @@ async def test_llm_service_metrics():
     """
     mock_provider = MagicMock(spec=BaseLLMProvider)
     mock_provider.generate = AsyncMock(return_value="Mocked LLM generation result.")
-    
+
     # Force fresh LLMManager instance with our mock provider
     # Since LLMManager is a singleton, reset its instance for this test
     LLMManager._instance = None
@@ -39,35 +39,57 @@ async def test_llm_service_metrics():
     service = LLMService(manager)
 
     # Initial metric samples
-    before_req = REGISTRY.get_sample_value(
-        "memory_llm_requests_total",
-        labels={"provider": settings.LLM_PROVIDER, "model": settings.LLM_MODEL, "action": "summarize", "status": "success"}
-    ) or 0.0
+    before_req = (
+        REGISTRY.get_sample_value(
+            "memory_llm_requests_total",
+            labels={
+                "provider": settings.LLM_PROVIDER,
+                "model": settings.LLM_MODEL,
+                "action": "summarize",
+                "status": "success",
+            },
+        )
+        or 0.0
+    )
 
-    before_tokens = REGISTRY.get_sample_value(
-        "memory_llm_tokens_total",
-        labels={"type": "completion"}
-    ) or 0.0
+    before_tokens = (
+        REGISTRY.get_sample_value(
+            "memory_llm_tokens_total", labels={"type": "completion"}
+        )
+        or 0.0
+    )
 
     # Act
     request = SummarizeRequest(
         previous_summary="",
-        new_messages=[LLMMessage(role="user", content="Hello internal engine metrics check.")]
+        new_messages=[
+            LLMMessage(role="user", content="Hello internal engine metrics check.")
+        ],
     )
     response = await service.summarize(request)
 
     # Assert
     assert response.summary == "Mocked LLM generation result."
-    
-    after_req = REGISTRY.get_sample_value(
-        "memory_llm_requests_total",
-        labels={"provider": settings.LLM_PROVIDER, "model": settings.LLM_MODEL, "action": "summarize", "status": "success"}
-    ) or 0.0
-    
-    after_tokens = REGISTRY.get_sample_value(
-        "memory_llm_tokens_total",
-        labels={"type": "completion"}
-    ) or 0.0
+
+    after_req = (
+        REGISTRY.get_sample_value(
+            "memory_llm_requests_total",
+            labels={
+                "provider": settings.LLM_PROVIDER,
+                "model": settings.LLM_MODEL,
+                "action": "summarize",
+                "status": "success",
+            },
+        )
+        or 0.0
+    )
+
+    after_tokens = (
+        REGISTRY.get_sample_value(
+            "memory_llm_tokens_total", labels={"type": "completion"}
+        )
+        or 0.0
+    )
 
     assert after_req == before_req + 1.0
     assert after_tokens > before_tokens
@@ -103,7 +125,7 @@ async def test_llm_manager_concurrency_rate_limiter():
     Verifies that LLMManager semaphore enforces maximum concurrent request limits.
     """
     mock_provider = MagicMock(spec=BaseLLMProvider)
-    
+
     # Create a generation method that sleeps to simulate latency and check concurrent counts
     concurrent_calls = 0
     max_observed_concurrency = 0

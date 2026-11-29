@@ -11,8 +11,8 @@ import logging
 from typing import Set
 
 import httpx
-from pymilvus import Collection, utility
 from aiokafka import AIOKafkaConsumer
+from pymilvus import Collection, utility
 
 from app.core.config import settings
 from app.core.container import Container
@@ -64,12 +64,14 @@ async def validate_startup_dependencies(container: Container) -> None:
         logger.info("Verifying Milvus collections & indexes...")
         if not utility.has_collection("user_memory_vectors"):
             raise RuntimeError("Milvus collection 'user_memory_vectors' does not exist")
-        
+
         col = Collection("user_memory_vectors")
         indexes = [idx.index_name for idx in col.indexes]
         if not indexes:
-            raise RuntimeError("Milvus collection 'user_memory_vectors' is missing an index")
-            
+            raise RuntimeError(
+                "Milvus collection 'user_memory_vectors' is missing an index"
+            )
+
         logger.info(f"✓ Milvus verification OK (indexes: {indexes}).")
     except Exception as e:
         logger.critical(f"✗ Milvus verification FAILED: {e}")
@@ -85,7 +87,7 @@ async def validate_startup_dependencies(container: Container) -> None:
         settings.KAFKA_DELETE_TOPIC,
         settings.KAFKA_DLQ_TOPIC,
     }
-    
+
     kafka_ok = False
     try:
         logger.info("Verifying Kafka topic existences...")
@@ -98,7 +100,9 @@ async def validate_startup_dependencies(container: Container) -> None:
             available_topics: Set[str] = await temp_consumer.topics()
             missing_topics = expected_topics - available_topics
             if missing_topics:
-                raise RuntimeError(f"Missing required Kafka topics: {list(missing_topics)}")
+                raise RuntimeError(
+                    f"Missing required Kafka topics: {list(missing_topics)}"
+                )
             logger.info("✓ Kafka expected topics exist.")
             kafka_ok = True
         finally:
@@ -110,7 +114,9 @@ async def validate_startup_dependencies(container: Container) -> None:
     # ── 5. Graph Service Endpoint Validation ───────────────────────────────
     graph_healthy = False
     try:
-        logger.info(f"Verifying Graph Service reachability at {settings.GRAPH_SERVICE_URL}...")
+        logger.info(
+            f"Verifying Graph Service reachability at {settings.GRAPH_SERVICE_URL}..."
+        )
         async with httpx.AsyncClient(timeout=2.0) as client:
             response = await client.get(f"{settings.GRAPH_SERVICE_URL}/health")
             if response.status_code >= 400:
@@ -125,13 +131,13 @@ async def validate_startup_dependencies(container: Container) -> None:
         else:
             logger.warning(f"⚠️ {msg} (Non-strict mode: ignoring)")
 
-
-
     # ── 7. Internal LLM Manager Validation ─────────────────────────────────
     if container.llm_manager:
         llm_engine_healthy = False
         try:
-            logger.info(f"Verifying internal LLM provider ({settings.LLM_PROVIDER}) health check...")
+            logger.info(
+                f"Verifying internal LLM provider ({settings.LLM_PROVIDER}) health check..."
+            )
             # Run simple ping health check
             healthy = await container.llm_manager.check_health()
             if not healthy:
@@ -148,7 +154,9 @@ async def validate_startup_dependencies(container: Container) -> None:
 
     # ── Resolve Errors ────────────────────────────────────────────────────────
     if errors:
-        logger.critical(f"Startup validation FAILED with {len(errors)} error(s). Shutting down.")
+        logger.critical(
+            f"Startup validation FAILED with {len(errors)} error(s). Shutting down."
+        )
         raise RuntimeError(f"Startup validation failed: {'; '.join(errors)}")
 
     logger.info("=== Startup Validation Passed Successfully ===")

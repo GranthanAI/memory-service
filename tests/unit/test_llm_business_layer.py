@@ -6,18 +6,19 @@ Tests request/response validation schemas, LLMService summarization calls,
 and regex fact extraction output parsing.
 """
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock
 
-from app.schemas.llm import (
-    LLMMessage,
-    SummarizeRequest,
-    FactExtractRequest,
-    ExtractedFact,
-)
-from app.services.llm_service import LLMService
+import pytest
+
 from app.managers.llm_manager import LLMManager
 from app.providers.mock_provider import MockLLMProvider
+from app.schemas.llm import (
+    ExtractedFact,
+    FactExtractRequest,
+    LLMMessage,
+    SummarizeRequest,
+)
+from app.services.llm_service import LLMService
 
 
 @pytest.mark.asyncio
@@ -25,7 +26,7 @@ async def test_llm_service_summarize_success():
     """Asserts LLMService formats summary prompts and resolves successfully."""
     # Reset singleton state
     LLMManager._instance = None
-    
+
     mock_provider = MockLLMProvider()
     llm_manager = LLMManager(mock_provider)
     llm_service = LLMService(llm_manager)
@@ -35,7 +36,7 @@ async def test_llm_service_summarize_success():
         new_messages=[
             LLMMessage(role="user", content="I am moving to London tomorrow."),
             LLMMessage(role="assistant", content="Safe travels!"),
-        ]
+        ],
     )
 
     response = await llm_service.summarize(request)
@@ -49,7 +50,7 @@ async def test_llm_service_extract_facts_parsing():
     """Asserts LLMService extracts facts and handles raw formatting/markdown variations."""
     # Reset singleton state
     LLMManager._instance = None
-    
+
     mock_provider = MagicMock()
     # Mock return value containing multiple lines with markdown formats, empty lines, and bad formats
     mock_provider.generate = AsyncMock(
@@ -70,7 +71,7 @@ async def test_llm_service_extract_facts_parsing():
     response = await llm_service.extract_facts(request)
 
     assert len(response.facts) == 4
-    
+
     # Check preferences
     f1 = response.facts[0]
     assert f1.category == "preferences"

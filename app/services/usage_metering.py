@@ -27,13 +27,26 @@ from datetime import datetime, timezone
 from typing import Any, List, Optional
 
 from app.core.config import settings
-from app.core.metrics import MEMORY_SYSTEM_CALLS, MEMORY_UNMETERED_CALLS, MEMORY_USAGE_ESTIMATED, MEMORY_USAGE_EVENTS
+from app.core.metrics import (
+    MEMORY_SYSTEM_CALLS,
+    MEMORY_UNMETERED_CALLS,
+    MEMORY_USAGE_ESTIMATED,
+    MEMORY_USAGE_EVENTS,
+)
 
 logger = logging.getLogger("memory_service.services.usage_metering")
 
-NAMESPACE = uuid.UUID("6a8b2c1e-3f47-5d0a-9b21-7c4e5f6a8d90")      # fixed: event ids must be the same across restarts
+NAMESPACE = uuid.UUID(
+    "6a8b2c1e-3f47-5d0a-9b21-7c4e5f6a8d90"
+)  # fixed: event ids must be the same across restarts
 USAGE_TOPIC = "usage.metered"
-FEATURES = ("memory.summary", "memory.facts", "memory.branch_summary", "memory.compaction", "memory.update")
+FEATURES = (
+    "memory.summary",
+    "memory.facts",
+    "memory.branch_summary",
+    "memory.compaction",
+    "memory.update",
+)
 
 
 @dataclass
@@ -47,9 +60,11 @@ class JobUsage:
 
 
 # The request_message_id of the memory.update.requested event being ingested; the summary / fact jobs it triggers carry it.
-REQUEST_MESSAGE_ID: ContextVar[Optional[str]] = ContextVar("memory_request_message_id", default=None)
+REQUEST_MESSAGE_ID: ContextVar[Optional[str]] = ContextVar(
+    "memory_request_message_id", default=None
+)
 _current: ContextVar[Optional[JobUsage]] = ContextVar("memory_usage_job", default=None)
-_sink: Optional[Any] = None                       # the Cassandra repository, set once by the container
+_sink: Optional[Any] = None  # the Cassandra repository, set once by the container
 _counter = None
 
 
@@ -66,16 +81,26 @@ def _estimate(messages: Optional[list], text: Optional[str]) -> tuple[int, int]:
     global _counter
     if _counter is None:
         from app.utils.token_counter import TokenCounter
+
         _counter = TokenCounter()
     prompt = "\n".join(str(m.get("content") or "") for m in (messages or []))
     return _counter.count(prompt) if prompt else 0, _counter.count(text) if text else 0
 
 
-def record_call(*, provider: str, model: str, usage: Any = None, messages: Optional[list] = None,
-                output_text: Optional[str] = None, timed_out: bool = False, system: bool = False) -> None:
+def record_call(
+    *,
+    provider: str,
+    model: str,
+    usage: Any = None,
+    messages: Optional[list] = None,
+    output_text: Optional[str] = None,
+    timed_out: bool = False,
+    system: bool = False,
+) -> None:
     """One call that reached the provider. `usage` is the provider's usage object (or None): its prompt/completion token
-    counts are used as reported, otherwise they are estimated. A timed-out attempt reports an estimated input and no output."""
-    if system:                                    # the service's own health probe: a few tokens, no user to bill
+    counts are used as reported, otherwise they are estimated. A timed-out attempt reports an estimated input and no output.
+    """
+    if system:  # the service's own health probe: a few tokens, no user to bill
         MEMORY_SYSTEM_CALLS.inc()
         return
     prompt = getattr(usage, "prompt_tokens", None)
@@ -92,13 +117,21 @@ def record_call(*, provider: str, model: str, usage: Any = None, messages: Optio
         estimated = True
         MEMORY_USAGE_ESTIMATED.labels(provider=provider, model=model).inc()
     job = _current.get()
-    entry = {"provider": provider, "model": model, "purpose": job.feature if job else "memory.unattributed",
-             "input_tokens": int(prompt), "cached_input_tokens": int(cached or 0), "output_tokens": int(completion),
-             "usage_estimated": estimated}
+    entry = {
+        "provider": provider,
+        "model": model,
+        "purpose": job.feature if job else "memory.unattributed",
+        "input_tokens": int(prompt),
+        "cached_input_tokens": int(cached or 0),
+        "output_tokens": int(completion),
+        "usage_estimated": estimated,
+    }
     if job is None:
         MEMORY_UNMETERED_CALLS.inc()
-        logger.error("memory_unmetered_llm_call: a paid call ran outside a metered job (it needs a job context)",
-                     extra={"model": model})
+        logger.error(
+            "memory_unmetered_llm_call: a paid call ran outside a metered job (it needs a job context)",
+            extra={"model": model},
+        )
         return
     job.calls.append(entry)
 
@@ -121,28 +154,46 @@ def build_event(job: JobUsage) -> dict:
 
 def _enqueue(job: JobUsage) -> None:
     if _sink is None:
-        logger.error("usage_metering_not_configured: usage of job %s was dropped", job.job_key)
+        logger.error(
+            "usage_metering_not_configured: usage of job %s was dropped", job.job_key
+        )
         return
     event = build_event(job)
-    _sink.insert_outbox_job({
-        "status": "PENDING",
-        "created_at": datetime.now(timezone.utc),
-        "job_id": uuid.UUID(event["event_id"]),          # the row id is the event id too
-        "topic": USAGE_TOPIC,
-        "conversation_id": job.user_id,                  # the outbox's partition-key field: billing wants key = user_id
-        "payload": json.dumps(event),
-        "attempt_count": 0,
-    })
+    _sink.insert_outbox_job(
+        {
+            "status": "PENDING",
+            "created_at": datetime.now(timezone.utc),
+            "job_id": uuid.UUID(event["event_id"]),  # the row id is the event id too
+            "topic": USAGE_TOPIC,
+            "conversation_id": job.user_id,  # the outbox's partition-key field: billing wants key = user_id
+            "payload": json.dumps(event),
+            "attempt_count": 0,
+        }
+    )
     MEMORY_USAGE_EVENTS.labels(feature=job.feature).inc()
-    logger.info("usage_metered_enqueued", extra={"feature": job.feature, "calls": len(job.calls), "event_id": event["event_id"]})
+    logger.info(
+        "usage_metered_enqueued",
+        extra={
+            "feature": job.feature,
+            "calls": len(job.calls),
+            "event_id": event["event_id"],
+        },
+    )
 
 
 @asynccontextmanager
-async def metered_job(feature: str, job_key: str, user_id: str, conversation_id: Optional[str] = None,
-                      request_message_id: Optional[str] = None):
+async def metered_job(
+    feature: str,
+    job_key: str,
+    user_id: str,
+    conversation_id: Optional[str] = None,
+    request_message_id: Optional[str] = None,
+):
     """Wrap ONE job. The usage event is written in `finally`: the cost of a job that failed after calling the model is still
     reported. Metering must never break the job: an enqueue failure is logged."""
-    job = JobUsage(feature, job_key, user_id or "unknown_user", conversation_id, request_message_id)
+    job = JobUsage(
+        feature, job_key, user_id or "unknown_user", conversation_id, request_message_id
+    )
     token = _current.set(job)
     try:
         yield job
@@ -155,27 +206,43 @@ async def metered_job(feature: str, job_key: str, user_id: str, conversation_id:
                 logger.error(f"usage_metered_enqueue_failed for job {job_key}: {e}")
         elif job.calls:
             MEMORY_UNMETERED_CALLS.inc(len(job.calls))
-            logger.error(f"usage of job {job_key} has no user_id and cannot be billed ({len(job.calls)} call(s))")
+            logger.error(
+                f"usage of job {job_key} has no user_id and cannot be billed ({len(job.calls)} call(s))"
+            )
 
 
 async def check_model_in_billing_catalog() -> Optional[bool]:
     """Startup warning when LLM_MODEL is not a model billing knows (its calls would go to billing's DLQ as 'unknown model').
-    Never blocks startup: billing may be down. Returns True / False / None (not checked)."""
+    Never blocks startup: billing may be down. Returns True / False / None (not checked).
+    """
     if settings.LLM_PROVIDER == "mock":
         return None
     try:
         import httpx
+
         async with httpx.AsyncClient(timeout=3.0) as client:
-            data = (await client.get(f"{settings.BILLING_SERVICE_URL.rstrip('/')}/billing/v1/models")).json()
+            data = (
+                await client.get(
+                    f"{settings.BILLING_SERVICE_URL.rstrip('/')}/billing/v1/models"
+                )
+            ).json()
         raw = data.get("models", data) if isinstance(data, dict) else data
         ids = set()
-        for entry in raw if isinstance(raw, list) else [m for group in (raw or {}).values() for m in group]:
+        for entry in (
+            raw
+            if isinstance(raw, list)
+            else [m for group in (raw or {}).values() for m in group]
+        ):
             ids.add(entry.get("id") if isinstance(entry, dict) else str(entry))
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"billing model catalog could not be read ({type(e).__name__}); LLM_MODEL not checked")
+        logger.warning(
+            f"billing model catalog could not be read ({type(e).__name__}); LLM_MODEL not checked"
+        )
         return None
     if settings.LLM_MODEL not in ids:
-        logger.warning(f"llm_model_not_in_billing_catalog: LLM_MODEL={settings.LLM_MODEL!r} is not a model billing can price; "
-                       "usage.metered events for it will be rejected by billing")
+        logger.warning(
+            f"llm_model_not_in_billing_catalog: LLM_MODEL={settings.LLM_MODEL!r} is not a model billing can price; "
+            "usage.metered events for it will be rejected by billing"
+        )
         return False
     return True

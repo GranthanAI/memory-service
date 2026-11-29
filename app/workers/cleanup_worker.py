@@ -23,7 +23,7 @@ efficient range scans by date bucket without secondary indexes or ALLOW FILTERIN
 
 import asyncio
 import logging
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 
 from app.core.config import settings
 
@@ -206,9 +206,7 @@ class CleanupWorker:
                 return False
 
             # 2. Delete the PROCESSING row
-            self.session.execute(
-                self._delete_processing_stmt, (created_at, job_id)
-            )
+            self.session.execute(self._delete_processing_stmt, (created_at, job_id))
 
             # 3. Insert a new PENDING row — IF NOT EXISTS prevents double-insert
             #    if two concurrent reapers both get past step 1

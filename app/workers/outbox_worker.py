@@ -50,7 +50,9 @@ class OutboxDaemonWorker:
             await asyncio.sleep(self._poll_interval)
 
     async def _process_batch(self) -> None:
-        rows = self.cassandra_repo.get_pending_outbox_jobs(limit=settings.OUTBOX_BATCH_SIZE)
+        rows = self.cassandra_repo.get_pending_outbox_jobs(
+            limit=settings.OUTBOX_BATCH_SIZE
+        )
 
         for row in rows:
             # LWT Claim — only one worker wins
@@ -65,13 +67,13 @@ class OutboxDaemonWorker:
                 await self.producer.publish_task(
                     topic=row["topic"],
                     conversation_id=row["conversation_id"],
-                    payload=payload
+                    payload=payload,
                 )
                 # Successfully published — delete the outbox row
                 self.cassandra_repo.delete_outbox_job(
                     status="PROCESSING",
                     created_at=row["created_at"],
-                    job_id=row["job_id"]
+                    job_id=row["job_id"],
                 )
             except Exception as e:
                 logger.error(f"Outbox job {row['job_id']} publish failed: {e}")

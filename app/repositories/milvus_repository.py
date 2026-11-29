@@ -34,30 +34,52 @@ class MilvusRepository:
         """
         try:
             if utility.has_collection(self.collection_name):
-                logger.info(f"Milvus collection '{self.collection_name}' already exists. Loading to memory.")
+                logger.info(
+                    f"Milvus collection '{self.collection_name}' already exists. Loading to memory."
+                )
                 self.collection = Collection(self.collection_name)
                 self.collection.load()
                 return
 
             logger.info(f"Creating new Milvus collection '{self.collection_name}'...")
-            
+
             # 1. Define fields based on HLD/LLD
             fields = [
-                FieldSchema(name="fact_id", dtype=DataType.VARCHAR, max_length=64, is_primary=True),
+                FieldSchema(
+                    name="fact_id",
+                    dtype=DataType.VARCHAR,
+                    max_length=64,
+                    is_primary=True,
+                ),
                 # Dynamic Partition Key: routes user facts into internal virtual partitions by hash.
                 # Avoids physical partition limits while ensuring partition-scoped queries.
-                FieldSchema(name="user_id", dtype=DataType.VARCHAR, max_length=64, is_partition_key=True),
-                FieldSchema(name="conversation_id", dtype=DataType.VARCHAR, max_length=64),
+                FieldSchema(
+                    name="user_id",
+                    dtype=DataType.VARCHAR,
+                    max_length=64,
+                    is_partition_key=True,
+                ),
+                FieldSchema(
+                    name="conversation_id", dtype=DataType.VARCHAR, max_length=64
+                ),
                 FieldSchema(name="category", dtype=DataType.VARCHAR, max_length=32),
                 FieldSchema(name="statement", dtype=DataType.VARCHAR, max_length=1024),
                 FieldSchema(name="importance", dtype=DataType.FLOAT),
                 FieldSchema(name="fact_version", dtype=DataType.INT32),
-                FieldSchema(name="embedding_ver", dtype=DataType.VARCHAR, max_length=32),
+                FieldSchema(
+                    name="embedding_ver", dtype=DataType.VARCHAR, max_length=32
+                ),
                 FieldSchema(name="created_at", dtype=DataType.DOUBLE),
-                FieldSchema(name="vector", dtype=DataType.FLOAT_VECTOR, dim=settings.VECTOR_DIMENSION),
+                FieldSchema(
+                    name="vector",
+                    dtype=DataType.FLOAT_VECTOR,
+                    dim=settings.VECTOR_DIMENSION,
+                ),
             ]
 
-            schema = CollectionSchema(fields, description="User memory vectors with user_id partition key")
+            schema = CollectionSchema(
+                fields, description="User memory vectors with user_id partition key"
+            )
             self.collection = Collection(self.collection_name, schema)
 
             # 2. Build HNSW index on the vector field using Cosine similarity
@@ -65,17 +87,21 @@ class MilvusRepository:
             index_params = {
                 "index_type": "HNSW",
                 "metric_type": "COSINE",
-                "params": {"M": 16, "efConstruction": 256}
+                "params": {"M": 16, "efConstruction": 256},
             }
             self.collection.create_index(field_name="vector", index_params=index_params)
 
             # 3. Load the collection to prepare for ANN queries
             logger.info(f"Loading collection '{self.collection_name}' into RAM...")
             self.collection.load()
-            logger.info(f"Milvus collection '{self.collection_name}' loaded successfully.")
+            logger.info(
+                f"Milvus collection '{self.collection_name}' loaded successfully."
+            )
 
         except Exception as e:
-            logger.critical(f"Failed to initialize Milvus collection '{self.collection_name}': {e}")
+            logger.critical(
+                f"Failed to initialize Milvus collection '{self.collection_name}': {e}"
+            )
             raise e
 
     def insert_facts(self, records: List[Dict[str, Any]]) -> List[str]:
@@ -97,7 +123,7 @@ class MilvusRepository:
             "fact_version",
             "embedding_ver",
             "created_at",
-            "vector"
+            "vector",
         ]
 
         batch_size = settings.MILVUS_BULK_INSERT_BATCH_SIZE
@@ -145,7 +171,7 @@ class MilvusRepository:
         query_vector: List[float],
         limit: int = 5,
         category: Optional[str] = None,
-        consistency_level: str = "Bounded"
+        consistency_level: str = "Bounded",
     ) -> List[Dict[str, Any]]:
         """
         Executes semantic nearest-neighbor search inside a user's partition.
@@ -156,10 +182,7 @@ class MilvusRepository:
             return []
 
         try:
-            search_params = {
-                "metric_type": "COSINE",
-                "params": {"ef": 64}
-            }
+            search_params = {"metric_type": "COSINE", "params": {"ef": 64}}
 
             # Partition key routing: must query by user_id scalar expression
             expr = f"user_id == '{user_id}'"
@@ -175,7 +198,7 @@ class MilvusRepository:
                 "importance",
                 "fact_version",
                 "embedding_ver",
-                "created_at"
+                "created_at",
             ]
 
             results = self.collection.search(
@@ -185,7 +208,7 @@ class MilvusRepository:
                 limit=limit,
                 expr=expr,
                 output_fields=output_fields,
-                consistency_level=consistency_level
+                consistency_level=consistency_level,
             )
 
             hits = []
@@ -198,7 +221,9 @@ class MilvusRepository:
             return hits
 
         except Exception as e:
-            logger.error(f"Error performing Milvus vector search for user {user_id}: {e}")
+            logger.error(
+                f"Error performing Milvus vector search for user {user_id}: {e}"
+            )
             return []
 
     def list_user_facts(self, user_id: str, limit: int = 500) -> List[Dict[str, Any]]:
@@ -206,7 +231,15 @@ class MilvusRepository:
         validated identifier (callers pass the verified token subject)."""
         if self.collection is None:
             raise RuntimeError("Milvus collection is not initialized.")
-        fields = ["fact_id", "conversation_id", "category", "statement", "importance", "fact_version", "created_at"]
+        fields = [
+            "fact_id",
+            "conversation_id",
+            "category",
+            "statement",
+            "importance",
+            "fact_version",
+            "created_at",
+        ]
         rows = self.collection.query(
             expr=f"user_id == '{user_id}'",
             output_fields=fields,
@@ -239,7 +272,7 @@ class MilvusRepository:
             results = self.collection.query(
                 expr=f"user_id == '{user_id}'",
                 output_fields=["fact_id"],
-                consistency_level="Strong"
+                consistency_level="Strong",
             )
             if not results:
                 logger.info(f"No facts found to delete for user {user_id} in Milvus.")
@@ -247,6 +280,7 @@ class MilvusRepository:
 
             fact_ids = [r["fact_id"] for r in results]
             import json
+
             expr = f"fact_id in {json.dumps(fact_ids)}"
             self.collection.delete(expr)
             logger.info(f"Deleted {len(fact_ids)} facts for user {user_id} in Milvus.")

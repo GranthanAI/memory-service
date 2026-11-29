@@ -24,8 +24,13 @@ IDLE_KEY = "compact:idle"
 
 
 class UserDeletionService:
-    def __init__(self, cassandra_repo, milvus_repo, redis_client=None,
-                 purge_conversation: Optional[Callable[[Dict], Awaitable[str]]] = None):
+    def __init__(
+        self,
+        cassandra_repo,
+        milvus_repo,
+        redis_client=None,
+        purge_conversation: Optional[Callable[[Dict], Awaitable[str]]] = None,
+    ):
         self.cassandra = cassandra_repo
         self.milvus = milvus_repo
         self.redis = redis_client
@@ -38,7 +43,9 @@ class UserDeletionService:
         suffix, members = f"|{user_id}", set()
         cursor = 0
         while True:
-            cursor, batch = await self.redis.zscan(IDLE_KEY, cursor=cursor, match=f"*{suffix}", count=500)
+            cursor, batch = await self.redis.zscan(
+                IDLE_KEY, cursor=cursor, match=f"*{suffix}", count=500
+            )
             for member, _score in batch:
                 members.add(member.decode() if isinstance(member, bytes) else member)
             if not cursor:
@@ -63,7 +70,10 @@ class UserDeletionService:
         try:
             self.milvus.delete_user_facts(user_id)
         except Exception:
-            logger.error("user_deleted: Milvus vectors of user %s could not be deleted; the event will be retried", user_id)
+            logger.error(
+                "user_deleted: Milvus vectors of user %s could not be deleted; the event will be retried",
+                user_id,
+            )
             raise
         for fact in facts:
             self.cassandra.delete_fact(user_id, fact["category"], fact["fact_id"])
@@ -72,7 +82,9 @@ class UserDeletionService:
 
         if self.purge_conversation is not None:
             for conversation_id in sorted(conversations):
-                await self.purge_conversation({"conversation_id": conversation_id, "user_id": user_id})
+                await self.purge_conversation(
+                    {"conversation_id": conversation_id, "user_id": user_id}
+                )
                 stats["conversations"] += 1
         logger.info("user_deleted_memory_removed user=%s %s", user_id, stats)
         return stats

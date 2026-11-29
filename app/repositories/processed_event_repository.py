@@ -6,6 +6,7 @@ Repository for checking and recording processed events in Cassandra for deduplic
 
 import logging
 from datetime import datetime, timezone
+
 from cassandra.cluster import Session
 
 logger = logging.getLogger("memory_service.repositories.processed_event_repository")
@@ -51,7 +52,11 @@ class ProcessedEventRepository:
         try:
             now = datetime.now(timezone.utc)
             self.session.execute(self._insert_stmt, (event_id, conversation_id, now))
-            logger.debug(f"Registered processed event '{event_id}' for conversation '{conversation_id}'.")
+            logger.debug(
+                f"Registered processed event '{event_id}' for conversation '{conversation_id}'."
+            )
         except Exception as e:
-            logger.error(f"Error registering processed event {event_id} in Cassandra: {e}")
+            logger.error(
+                f"Error registering processed event {event_id} in Cassandra: {e}"
+            )
             raise

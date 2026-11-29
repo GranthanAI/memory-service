@@ -108,33 +108,41 @@ LLM_TOKENS = Counter(
 COMPACTION_REQUESTS = Counter(
     "memory_compaction_requests_total",
     "Summary (compaction) requests scheduled, by what triggered them",
-    ["reason"],      # count | pressure | stale_read | deduplicated
+    ["reason"],  # count | pressure | stale_read | deduplicated
 )
 COMPACTION_RESULTS = Counter(
     "memory_compaction_results_total",
     "Outcome of one summary update",
-    ["outcome"],     # committed | nothing_new | refined | consolidated | fallback_trimmed | failed | lost_race
-                     # | anchor_lost (a pinned fact / open item vanished) | unsupported_entity (an invented name or number)
+    [
+        "outcome"
+    ],  # committed | nothing_new | refined | consolidated | fallback_trimmed | failed | lost_race
+    # | anchor_lost (a pinned fact / open item vanished) | unsupported_entity (an invented name or number)
 )
 BRANCH_SUMMARY_RESULTS = Counter(
     "memory_branch_summary_total",
     "Outcome of ensuring a parent summary exists at a new branch point",
-    ["outcome"],     # not_a_branch | present | requested | unavailable | skipped | error | retry_scheduled | dead_lettered
+    [
+        "outcome"
+    ],  # not_a_branch | present | requested | unavailable | skipped | error | retry_scheduled | dead_lettered
 )
 IDLE_COMPACTION_RESULTS = Counter(
     "memory_idle_compaction_total",
     "Outcome of the idle-conversation sweep",
-    ["outcome"],     # requested | nothing_new | busy | no_snapshot | error
+    ["outcome"],  # requested | nothing_new | busy | no_snapshot | error
 )
 CONVERSATION_DELETE_RESULTS = Counter(
     "memory_conversation_delete_total",
     "Outcome of purging a deleted conversation",
-    ["outcome"],     # purged | skipped | ignored | error | retry_scheduled | dead_lettered | rewound
+    [
+        "outcome"
+    ],  # purged | skipped | ignored | error | retry_scheduled | dead_lettered | rewound
 )
 MEMORY_UPDATE_RESULTS = Counter(
     "memory_update_ingest_results_total",
     "Outcome of ingesting one memory.update.requested event",
-    ["outcome"],     # ingested | retry_scheduled | dead_lettered | rewound | answer_replaced | explicit_memory_queued
+    [
+        "outcome"
+    ],  # ingested | retry_scheduled | dead_lettered | rewound | answer_replaced | explicit_memory_queued
 )
 COMPACTION_SECONDS = Histogram(
     "memory_compaction_seconds",
@@ -166,7 +174,7 @@ CONTEXT_GAP_CLOSED = Counter(
 HISTORY_SEARCH = Counter(
     "memory_history_search_total",
     "Searches of older original messages for the current question",
-    ["outcome"],     # hit | miss | skipped | error
+    ["outcome"],  # hit | miss | skipped | error
 )
 HISTORY_SEARCH_SECONDS = Histogram(
     "memory_history_search_seconds",
@@ -177,10 +185,24 @@ HISTORY_SEARCH_SECONDS = Histogram(
 
 # --- billing integration (integration plan P8) ---
 MEMORY_USAGE_ESTIMATED = Counter(
-    "memory_usage_estimated_total", "LLM calls whose token usage was estimated (the provider reported none)", ["provider", "model"])
-MEMORY_USAGE_EVENTS = Counter("memory_usage_events_total", "usage.metered events written to the outbox", ["feature"])
+    "memory_usage_estimated_total",
+    "LLM calls whose token usage was estimated (the provider reported none)",
+    ["provider", "model"],
+)
+MEMORY_USAGE_EVENTS = Counter(
+    "memory_usage_events_total",
+    "usage.metered events written to the outbox",
+    ["feature"],
+)
 MEMORY_UNMETERED_CALLS = Counter(
-    "memory_unmetered_calls_total", "Paid LLM calls made outside a metered job (a bug: they cannot be billed)")
-MEMORY_FACT_CAP = Counter("memory_fact_cap_total", "New facts not stored because the user's plan memory_facts cap was reached")
+    "memory_unmetered_calls_total",
+    "Paid LLM calls made outside a metered job (a bug: they cannot be billed)",
+)
+MEMORY_FACT_CAP = Counter(
+    "memory_fact_cap_total",
+    "New facts not stored because the user's plan memory_facts cap was reached",
+)
 MEMORY_SYSTEM_CALLS = Counter(
-    "memory_system_llm_calls_total", "Provider calls made by the service itself (health probes), attributable to no user and not billed")
+    "memory_system_llm_calls_total",
+    "Provider calls made by the service itself (health probes), attributable to no user and not billed",
+)

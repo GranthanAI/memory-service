@@ -3,13 +3,17 @@
 Kept in its own module (no service imports) so both the summary job (bounding a summary at a branch) and the context builder
 (choosing which ancestor summary version a child may see) use the same rule.
 """
+
 from typing import Any, Optional
 
 from app.utils.message_ids import is_uuid7, uuid7_unix_ms
 
 
 def _as_utc(value: Any):
-    from app.services.summary_service import _as_utc as as_utc          # lazy: summary_service imports this module
+    from app.services.summary_service import (
+        _as_utc as as_utc,  # lazy: summary_service imports this module
+    )
+
     return as_utc(value)
 
 
@@ -30,7 +34,8 @@ def summary_valid_at_branch(
         when strictly earlier than the branch message (a summary through the very latest legacy turn is therefore
         rejected: not provable).
     Anything unknown or unparsable is NOT valid: a summary whose coverage cannot be proven to end at the branch
-    point must not be shown to a child, because it could contain what the parent said afterwards."""
+    point must not be shown to a child, because it could contain what the parent said afterwards.
+    """
     upto_ms = uuid7_unix_ms(upto_message_id)
     if upto_ms is None:
         return False

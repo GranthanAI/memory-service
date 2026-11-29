@@ -8,15 +8,16 @@ All external drivers are mocked — no real infrastructure required.
 Test assertions match the Phase 3 verification spec in docs/phases.md.
 """
 
+from unittest.mock import AsyncMock, MagicMock, call, patch
+
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch, call
 
-from app.db.redis import init_redis_pool, close_redis_pool, get_redis_client
-from app.db.milvus import connect_milvus, disconnect_milvus, check_milvus_ready
-from app.db.session import initialize_db_sessions, close_db_sessions
-
+from app.db.milvus import check_milvus_ready, connect_milvus, disconnect_milvus
+from app.db.redis import close_redis_pool, get_redis_client, init_redis_pool
+from app.db.session import close_db_sessions, initialize_db_sessions
 
 # ─── Helper: mock all three healthy drivers ────────────────────────────────────
+
 
 def _mock_cassandra_session():
     """Returns a mock Cassandra session that reports healthy."""
@@ -34,6 +35,7 @@ def _mock_cassandra_cluster(session):
 
 # ─── Cassandra adapter unit tests ─────────────────────────────────────────────
 
+
 class TestCassandraAdapter:
     """Tests for app/db/cassandra.py lifecycle functions."""
 
@@ -44,9 +46,13 @@ class TestCassandraAdapter:
         mock_session = _mock_cassandra_session()
         mock_cluster = _mock_cassandra_cluster(mock_session)
 
-        with patch("app.db.cassandra.Cluster", return_value=mock_cluster) as mock_cluster_cls, \
-             patch("app.db.cassandra.settings") as mock_settings, \
-             patch("app.db.migrations.MigrationManager") as mock_migration_manager:
+        with (
+            patch(
+                "app.db.cassandra.Cluster", return_value=mock_cluster
+            ) as mock_cluster_cls,
+            patch("app.db.cassandra.settings") as mock_settings,
+            patch("app.db.migrations.MigrationManager") as mock_migration_manager,
+        ):
 
             mock_settings.CASSANDRA_HOSTS = "10.0.0.1,10.0.0.2,10.0.0.3"
             mock_settings.CASSANDRA_PORT = 9042
@@ -131,6 +137,7 @@ class TestCassandraAdapter:
 
 # ─── Session orchestration tests ──────────────────────────────────────────────
 
+
 class TestSessionOrchestrator:
     """Tests for app/db/session.py initialization and shutdown."""
 
@@ -143,12 +150,14 @@ class TestSessionOrchestrator:
         mock_redis = MagicMock()
         mock_redis.ping = AsyncMock(return_value=True)
 
-        with patch("app.db.session.connect_cassandra") as mock_cass_connect, \
-             patch("app.db.session.check_cassandra_ready", return_value=True), \
-             patch("app.db.redis.aioredis.ConnectionPool.from_url"), \
-             patch("app.db.redis.aioredis.Redis", return_value=mock_redis), \
-             patch("app.db.session.connect_milvus") as mock_milvus_connect, \
-             patch("app.db.session.check_milvus_ready", return_value=True):
+        with (
+            patch("app.db.session.connect_cassandra") as mock_cass_connect,
+            patch("app.db.session.check_cassandra_ready", return_value=True),
+            patch("app.db.redis.aioredis.ConnectionPool.from_url"),
+            patch("app.db.redis.aioredis.Redis", return_value=mock_redis),
+            patch("app.db.session.connect_milvus") as mock_milvus_connect,
+            patch("app.db.session.check_milvus_ready", return_value=True),
+        ):
 
             await initialize_db_sessions()
 
@@ -165,13 +174,18 @@ class TestSessionOrchestrator:
         mock_redis = MagicMock()
         mock_redis.ping = AsyncMock(return_value=True)
 
-        with patch("app.db.session.connect_cassandra", side_effect=Exception("Cassandra down")), \
-             patch("app.db.session.check_cassandra_ready", return_value=False), \
-             patch("app.db.redis.aioredis.ConnectionPool.from_url"), \
-             patch("app.db.redis.aioredis.Redis", return_value=mock_redis), \
-             patch("app.db.session.connect_milvus"), \
-             patch("app.db.session.check_milvus_ready", return_value=True), \
-             patch("app.db.session.close_db_sessions") as mock_cleanup:
+        with (
+            patch(
+                "app.db.session.connect_cassandra",
+                side_effect=Exception("Cassandra down"),
+            ),
+            patch("app.db.session.check_cassandra_ready", return_value=False),
+            patch("app.db.redis.aioredis.ConnectionPool.from_url"),
+            patch("app.db.redis.aioredis.Redis", return_value=mock_redis),
+            patch("app.db.session.connect_milvus"),
+            patch("app.db.session.check_milvus_ready", return_value=True),
+            patch("app.db.session.close_db_sessions") as mock_cleanup,
+        ):
 
             with pytest.raises(RuntimeError) as exc:
                 await initialize_db_sessions()
@@ -188,13 +202,15 @@ class TestSessionOrchestrator:
         mock_redis = MagicMock()
         mock_redis.ping = AsyncMock(side_effect=Exception("Redis timed out"))
 
-        with patch("app.db.session.connect_cassandra"), \
-             patch("app.db.session.check_cassandra_ready", return_value=True), \
-             patch("app.db.redis.aioredis.ConnectionPool.from_url"), \
-             patch("app.db.redis.aioredis.Redis", return_value=mock_redis), \
-             patch("app.db.session.connect_milvus"), \
-             patch("app.db.session.check_milvus_ready", return_value=True), \
-             patch("app.db.session.close_db_sessions") as mock_cleanup:
+        with (
+            patch("app.db.session.connect_cassandra"),
+            patch("app.db.session.check_cassandra_ready", return_value=True),
+            patch("app.db.redis.aioredis.ConnectionPool.from_url"),
+            patch("app.db.redis.aioredis.Redis", return_value=mock_redis),
+            patch("app.db.session.connect_milvus"),
+            patch("app.db.session.check_milvus_ready", return_value=True),
+            patch("app.db.session.close_db_sessions") as mock_cleanup,
+        ):
 
             with pytest.raises(RuntimeError) as exc:
                 await initialize_db_sessions()
@@ -211,13 +227,15 @@ class TestSessionOrchestrator:
         mock_redis = MagicMock()
         mock_redis.ping = AsyncMock(return_value=True)
 
-        with patch("app.db.session.connect_cassandra"), \
-             patch("app.db.session.check_cassandra_ready", return_value=True), \
-             patch("app.db.redis.aioredis.ConnectionPool.from_url"), \
-             patch("app.db.redis.aioredis.Redis", return_value=mock_redis), \
-             patch("app.db.session.connect_milvus"), \
-             patch("app.db.session.check_milvus_ready", return_value=False), \
-             patch("app.db.session.close_db_sessions") as mock_cleanup:
+        with (
+            patch("app.db.session.connect_cassandra"),
+            patch("app.db.session.check_cassandra_ready", return_value=True),
+            patch("app.db.redis.aioredis.ConnectionPool.from_url"),
+            patch("app.db.redis.aioredis.Redis", return_value=mock_redis),
+            patch("app.db.session.connect_milvus"),
+            patch("app.db.session.check_milvus_ready", return_value=False),
+            patch("app.db.session.close_db_sessions") as mock_cleanup,
+        ):
 
             with pytest.raises(RuntimeError) as exc:
                 await initialize_db_sessions()
@@ -231,9 +249,11 @@ class TestSessionOrchestrator:
         Verifies that close_db_sessions() runs all three disconnects
         and does not raise even if individual disconnects fail.
         """
-        with patch("app.db.session.disconnect_milvus") as mock_milvus_disc, \
-             patch("app.db.session.close_redis_pool") as mock_redis_close, \
-             patch("app.db.session.disconnect_cassandra") as mock_cass_disc:
+        with (
+            patch("app.db.session.disconnect_milvus") as mock_milvus_disc,
+            patch("app.db.session.close_redis_pool") as mock_redis_close,
+            patch("app.db.session.disconnect_cassandra") as mock_cass_disc,
+        ):
 
             mock_redis_close.return_value = AsyncMock(return_value=None)()
             await close_db_sessions()

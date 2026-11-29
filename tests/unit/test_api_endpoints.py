@@ -10,23 +10,23 @@ Tests:
   - GET /metrics             — Prometheus endpoint
 """
 
-import pytest
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
 from app.api.dependencies import (
     get_cassandra_health_session,
-    get_redis_health_client,
-    get_llm_service,
     get_context_builder,
+    get_llm_service,
+    get_redis_health_client,
 )
-
+from app.main import app
 
 # ─── Test client ──────────────────────────────────────────────────────────────
+
 
 @contextmanager
 def api_client():
@@ -37,6 +37,7 @@ def api_client():
 
 
 # ─── Mock Factories ───────────────────────────────────────────────────────────
+
 
 def make_mock_cassandra_session(release_version: str = "4.1.0", fail: bool = False):
     session = MagicMock()
@@ -65,7 +66,7 @@ def make_mock_llm_service(healthy: bool = True):
     # LLMService exposes its manager as `llm_manager` (the readiness probe awaits llm_service.llm_manager.check_health()).
     service.llm_manager = MagicMock()
     service.llm_manager.check_health = AsyncMock(return_value=healthy)
-    service.manager = service.llm_manager                       # old name, kept for tests that still use it
+    service.manager = service.llm_manager  # old name, kept for tests that still use it
     return service
 
 
@@ -88,16 +89,22 @@ def make_mock_context_builder(payload: dict = None, fail: bool = False):
             ],
             "parent_summaries": [],
             "relevant_facts": [],
-            "metadata": {"parent_summaries_available": True, "facts_retrieved_count": 0},
+            "metadata": {
+                "parent_summaries_available": True,
+                "facts_retrieved_count": 0,
+            },
         }
     return builder
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 
+
 def override_all_healthy():
     """Apply dependency overrides for all-healthy infrastructure."""
-    app.dependency_overrides[get_cassandra_health_session] = lambda: make_mock_cassandra_session()
+    app.dependency_overrides[get_cassandra_health_session] = (
+        lambda: make_mock_cassandra_session()
+    )
     app.dependency_overrides[get_redis_health_client] = lambda: make_mock_redis_client()
     app.dependency_overrides[get_llm_service] = lambda: make_mock_llm_service()
 
@@ -108,6 +115,7 @@ def clear_overrides():
 
 # ─── Liveness probe ───────────────────────────────────────────────────────────
 
+
 class TestLivenessProbe:
     def test_health_returns_200(self):
         with api_client() as client:
@@ -117,6 +125,7 @@ class TestLivenessProbe:
 
 
 # ─── Readiness probe ──────────────────────────────────────────────────────────
+
 
 class TestReadinessProbe:
     @pytest.fixture(autouse=True)
@@ -138,8 +147,12 @@ class TestReadinessProbe:
         assert body["checks"]["llm_engine"]["status"] == "ok"
 
     def test_ready_cassandra_fails(self):
-        app.dependency_overrides[get_cassandra_health_session] = lambda: make_mock_cassandra_session(fail=True)
-        app.dependency_overrides[get_redis_health_client] = lambda: make_mock_redis_client()
+        app.dependency_overrides[get_cassandra_health_session] = (
+            lambda: make_mock_cassandra_session(fail=True)
+        )
+        app.dependency_overrides[get_redis_health_client] = (
+            lambda: make_mock_redis_client()
+        )
         app.dependency_overrides[get_llm_service] = lambda: make_mock_llm_service()
         with patch("app.api.internal.health.check_milvus_ready", return_value=True):
             with api_client() as client:
@@ -151,8 +164,12 @@ class TestReadinessProbe:
         assert body["checks"]["redis"]["status"] == "ok"
 
     def test_ready_redis_fails(self):
-        app.dependency_overrides[get_cassandra_health_session] = lambda: make_mock_cassandra_session()
-        app.dependency_overrides[get_redis_health_client] = lambda: make_mock_redis_client(fail=True)
+        app.dependency_overrides[get_cassandra_health_session] = (
+            lambda: make_mock_cassandra_session()
+        )
+        app.dependency_overrides[get_redis_health_client] = (
+            lambda: make_mock_redis_client(fail=True)
+        )
         app.dependency_overrides[get_llm_service] = lambda: make_mock_llm_service()
         with patch("app.api.internal.health.check_milvus_ready", return_value=True):
             with api_client() as client:
@@ -173,9 +190,15 @@ class TestReadinessProbe:
         assert body["checks"]["milvus"]["status"] == "error"
 
     def test_ready_grpc_fails(self):
-        app.dependency_overrides[get_cassandra_health_session] = lambda: make_mock_cassandra_session()
-        app.dependency_overrides[get_redis_health_client] = lambda: make_mock_redis_client()
-        app.dependency_overrides[get_llm_service] = lambda: make_mock_llm_service(healthy=False)
+        app.dependency_overrides[get_cassandra_health_session] = (
+            lambda: make_mock_cassandra_session()
+        )
+        app.dependency_overrides[get_redis_health_client] = (
+            lambda: make_mock_redis_client()
+        )
+        app.dependency_overrides[get_llm_service] = lambda: make_mock_llm_service(
+            healthy=False
+        )
         with patch("app.api.internal.health.check_milvus_ready", return_value=True):
             with api_client() as client:
                 response = client.get("/internal/health/ready")
@@ -185,9 +208,15 @@ class TestReadinessProbe:
         assert body["checks"]["llm_engine"]["status"] == "error"
 
     def test_ready_all_fail_returns_503(self):
-        app.dependency_overrides[get_cassandra_health_session] = lambda: make_mock_cassandra_session(fail=True)
-        app.dependency_overrides[get_redis_health_client] = lambda: make_mock_redis_client(fail=True)
-        app.dependency_overrides[get_llm_service] = lambda: make_mock_llm_service(healthy=False)
+        app.dependency_overrides[get_cassandra_health_session] = (
+            lambda: make_mock_cassandra_session(fail=True)
+        )
+        app.dependency_overrides[get_redis_health_client] = (
+            lambda: make_mock_redis_client(fail=True)
+        )
+        app.dependency_overrides[get_llm_service] = lambda: make_mock_llm_service(
+            healthy=False
+        )
         with patch("app.api.internal.health.check_milvus_ready", return_value=False):
             with api_client() as client:
                 response = client.get("/internal/health/ready")
@@ -197,10 +226,12 @@ class TestReadinessProbe:
 
 # ─── Memory context endpoint ──────────────────────────────────────────────────
 
+
 class TestMemoryContextEndpoint:
     @pytest.fixture(autouse=True)
     def setup_security_override(self):
         from app.core.security import verify_service_auth
+
         app.dependency_overrides[verify_service_auth] = lambda: {"identity": "test"}
         yield
         clear_overrides()
@@ -229,9 +260,10 @@ class TestMemoryContextEndpoint:
 
     def test_context_unauthorized_missing_credentials(self):
         from app.core.security import verify_service_auth
+
         if verify_service_auth in app.dependency_overrides:
             del app.dependency_overrides[verify_service_auth]
-        
+
         mock_builder = make_mock_context_builder()
         app.dependency_overrides[get_context_builder] = lambda: mock_builder
         with api_client() as client:
@@ -248,9 +280,10 @@ class TestMemoryContextEndpoint:
 
     def test_context_authorized_with_api_key(self):
         from app.core.security import verify_service_auth
+
         if verify_service_auth in app.dependency_overrides:
             del app.dependency_overrides[verify_service_auth]
-        
+
         mock_builder = make_mock_context_builder()
         app.dependency_overrides[get_context_builder] = lambda: mock_builder
         with api_client() as client:
@@ -267,10 +300,11 @@ class TestMemoryContextEndpoint:
         assert response.status_code == 200
 
     def test_context_authorized_with_jwt(self):
-        from app.core.security import verify_service_auth, generate_jwt
+        from app.core.security import generate_jwt, verify_service_auth
+
         if verify_service_auth in app.dependency_overrides:
             del app.dependency_overrides[verify_service_auth]
-        
+
         token = generate_jwt({"sub": "test-service"}, secret_key="graphgpt-jwt-secret")
         mock_builder = make_mock_context_builder()
         app.dependency_overrides[get_context_builder] = lambda: mock_builder
@@ -289,7 +323,9 @@ class TestMemoryContextEndpoint:
 
     def test_context_missing_required_fields(self):
         # the builder dependency needs the app container (created by the lifespan, which these tests do not run): override it
-        app.dependency_overrides[get_context_builder] = lambda: make_mock_context_builder()
+        app.dependency_overrides[get_context_builder] = (
+            lambda: make_mock_context_builder()
+        )
         with api_client() as client:
             response = client.post(
                 "/internal/memory/context",
@@ -315,7 +351,9 @@ class TestMemoryContextEndpoint:
 
     def test_context_top_k_facts_bounds(self):
         """top_k_facts must be between 1 and 50."""
-        app.dependency_overrides[get_context_builder] = lambda: make_mock_context_builder()
+        app.dependency_overrides[get_context_builder] = (
+            lambda: make_mock_context_builder()
+        )
         with api_client() as client:
             response = client.post(
                 "/internal/memory/context",
@@ -337,7 +375,10 @@ class TestMemoryContextEndpoint:
             "short_term_messages": [],
             "parent_summaries": [],
             "relevant_facts": [],
-            "metadata": {"parent_summaries_available": False, "facts_retrieved_count": 0},
+            "metadata": {
+                "parent_summaries_available": False,
+                "facts_retrieved_count": 0,
+            },
         }
         mock_builder = make_mock_context_builder(payload=payload)
         app.dependency_overrides[get_context_builder] = lambda: mock_builder
@@ -360,6 +401,7 @@ class TestMemoryContextEndpoint:
 
 # ─── Prometheus metrics endpoint ──────────────────────────────────────────────
 
+
 class TestMetricsEndpoint:
     def test_metrics_returns_prometheus_format(self):
         with api_client() as client:
@@ -367,4 +409,8 @@ class TestMetricsEndpoint:
         assert response.status_code == 200
         # Prometheus text format starts with # HELP or a metric name
         content = response.text
-        assert "memory_redis_hit_total" in content or "# HELP" in content or "# TYPE" in content
+        assert (
+            "memory_redis_hit_total" in content
+            or "# HELP" in content
+            or "# TYPE" in content
+        )

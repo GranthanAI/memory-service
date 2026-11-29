@@ -1,4 +1,5 @@
 """Keyspace replication/consistency configuration: generated CQL, production fail-fast, read/write consistency."""
+
 import pytest
 from cassandra import ConsistencyLevel
 from cassandra.query import SimpleStatement
@@ -8,7 +9,13 @@ from app.db.cassandra import ConsistencySession
 from app.db.keyspace import effective_replication_factor, keyspace_cql
 
 STRONG = "k9Qx2mV7pLr4Zt8WyB3nHd6Fs1JcUe5A"
-PROD = dict(ENVIRONMENT="production", API_KEY=STRONG, JWT_SECRET_KEY=STRONG, USER_JWT_SECRET_KEY=STRONG, DEBUG=False)
+PROD = dict(
+    ENVIRONMENT="production",
+    API_KEY=STRONG,
+    JWT_SECRET_KEY=STRONG,
+    USER_JWT_SECRET_KEY=STRONG,
+    DEBUG=False,
+)
 
 
 def build(**over):
@@ -17,9 +24,14 @@ def build(**over):
 
 # ── generated CQL ────────────────────────────────────────────────────────────
 
+
 def test_network_topology_cql_uses_the_datacenter_name():
     cql = keyspace_cql("graphgpt_memory", "NetworkTopologyStrategy", "dc-eu-1", 3)
-    assert "'class': 'NetworkTopologyStrategy'" in cql and "'dc-eu-1': 3" in cql and "SimpleStrategy" not in cql
+    assert (
+        "'class': 'NetworkTopologyStrategy'" in cql
+        and "'dc-eu-1': 3" in cql
+        and "SimpleStrategy" not in cql
+    )
 
 
 def test_simple_strategy_cql_for_development():
@@ -39,15 +51,22 @@ def test_default_rf_is_3_in_production_and_1_elsewhere():
 
 # ── fail-fast ────────────────────────────────────────────────────────────────
 
+
 def test_production_defaults_are_valid():
     build(**PROD)  # NetworkTopologyStrategy, RF unset -> 3
 
 
-@pytest.mark.parametrize("over", [
-    dict(CASSANDRA_REPLICATION_STRATEGY="SimpleStrategy", CASSANDRA_REPLICATION_FACTOR=3),
-    dict(CASSANDRA_REPLICATION_FACTOR=1),
-    dict(CASSANDRA_REPLICATION_FACTOR=2),
-])
+@pytest.mark.parametrize(
+    "over",
+    [
+        dict(
+            CASSANDRA_REPLICATION_STRATEGY="SimpleStrategy",
+            CASSANDRA_REPLICATION_FACTOR=3,
+        ),
+        dict(CASSANDRA_REPLICATION_FACTOR=1),
+        dict(CASSANDRA_REPLICATION_FACTOR=2),
+    ],
+)
 def test_production_refuses_simple_strategy_or_rf_below_3(over):
     with pytest.raises(ValueError) as exc:
         build(**PROD, **over)
@@ -56,7 +75,11 @@ def test_production_refuses_simple_strategy_or_rf_below_3(over):
 
 @pytest.mark.parametrize("env", ["development", "staging", "test"])
 def test_single_node_settings_are_fine_outside_production(env):
-    build(ENVIRONMENT=env, CASSANDRA_REPLICATION_STRATEGY="SimpleStrategy", CASSANDRA_REPLICATION_FACTOR=1)
+    build(
+        ENVIRONMENT=env,
+        CASSANDRA_REPLICATION_STRATEGY="SimpleStrategy",
+        CASSANDRA_REPLICATION_FACTOR=1,
+    )
 
 
 def test_invalid_consistency_level_is_rejected():
@@ -66,10 +89,13 @@ def test_invalid_consistency_level_is_rejected():
 
 def test_defaults_are_local_quorum():
     s = build()
-    assert s.CASSANDRA_CONSISTENCY_READ == s.CASSANDRA_CONSISTENCY_WRITE == "LOCAL_QUORUM"
+    assert (
+        s.CASSANDRA_CONSISTENCY_READ == s.CASSANDRA_CONSISTENCY_WRITE == "LOCAL_QUORUM"
+    )
 
 
 # ── read/write consistency ───────────────────────────────────────────────────
+
 
 class FakePrepared:
     consistency_level = None
@@ -102,13 +128,21 @@ def test_selects_get_the_read_consistency_and_writes_keep_the_profile_default():
     s.execute("SELECT * FROM t")
     s.execute("INSERT INTO t (a) VALUES (1)")
     select, insert = raw.executed
-    assert isinstance(select, SimpleStatement) and select.consistency_level == ConsistencyLevel.LOCAL_ONE
-    assert insert == "INSERT INTO t (a) VALUES (1)"  # untouched: runs at the default (write) profile consistency
+    assert (
+        isinstance(select, SimpleStatement)
+        and select.consistency_level == ConsistencyLevel.LOCAL_ONE
+    )
+    assert (
+        insert == "INSERT INTO t (a) VALUES (1)"
+    )  # untouched: runs at the default (write) profile consistency
 
 
 def test_prepared_selects_carry_the_read_consistency():
     s = ConsistencySession(FakeSession(), ConsistencyLevel.LOCAL_QUORUM)
-    assert s.prepare("select a from t where id=?").consistency_level == ConsistencyLevel.LOCAL_QUORUM
+    assert (
+        s.prepare("select a from t where id=?").consistency_level
+        == ConsistencyLevel.LOCAL_QUORUM
+    )
     assert s.prepare("UPDATE t SET a=? WHERE id=?").consistency_level is None
 
 

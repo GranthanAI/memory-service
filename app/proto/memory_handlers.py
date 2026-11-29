@@ -28,12 +28,13 @@ def build_retrieval_query(current: str, recent_messages: list) -> str:
     """The text to embed for long-term fact retrieval: the current message, plus the previous user message when the
     current one is too short to carry a topic on its own."""
     from app.core.config import settings
+
     current = (current or "").strip()
     if not settings.RETRIEVAL_INCLUDE_PREVIOUS_TURN or not current:
         return current
     if len(current.split()) >= settings.RETRIEVAL_SHORT_QUERY_WORDS:
         return current
-    for m in recent_messages or []:                              # newest first
+    for m in recent_messages or []:  # newest first
         text = str(m.get("content") or "").strip()
         if m.get("role") == "user" and text and text != current:
             return f"{text[:600]}\n{current}"
@@ -45,18 +46,33 @@ def fit_context_to_budget(result: dict, max_tokens: int) -> int:
 
     `max_tokens` <= 0 means "no budget": nothing is dropped. Otherwise the summary, ancestor summaries and facts are kept
     (they are the compact layers) and the verbatim parts give way, least valuable first: retrieved older messages (last
-    ranked first), then the oldest recent messages. The newest message is always kept."""
+    ranked first), then the oldest recent messages. The newest message is always kept.
+    """
+
     def tokens(text) -> int:
         return _COUNTER.count(str(text or "")) + MESSAGE_OVERHEAD_TOKENS
 
     def total() -> int:
         return (
-            (tokens(result.get("current_summary")) if result.get("current_summary") else 0)
-            + sum(tokens(a.get("summary")) for a in result.get("ancestor_summaries", []))
-            + sum(tokens(f.get("statement") or f.get("content")) for f in result.get("relevant_facts", []))
+            (
+                tokens(result.get("current_summary"))
+                if result.get("current_summary")
+                else 0
+            )
+            + sum(
+                tokens(a.get("summary")) for a in result.get("ancestor_summaries", [])
+            )
+            + sum(
+                tokens(f.get("statement") or f.get("content"))
+                for f in result.get("relevant_facts", [])
+            )
             + sum(tokens(m.get("content")) for m in result.get("retrieved_history", []))
-            + sum(tokens(m.get("content")) for m in result.get("short_term_messages", []))
-            + sum(tokens(a.get("text")) for a in result.get("anchors", []))      # counted, but never dropped
+            + sum(
+                tokens(m.get("content")) for m in result.get("short_term_messages", [])
+            )
+            + sum(
+                tokens(a.get("text")) for a in result.get("anchors", [])
+            )  # counted, but never dropped
         )
 
     used = total()
@@ -67,11 +83,14 @@ def fit_context_to_budget(result: dict, max_tokens: int) -> int:
         result["retrieved_history"] = retrieved
         recent = list(result.get("short_term_messages", []))
         while len(recent) > 1 and used > max_tokens:
-            used -= tokens(recent.pop(0).get("content"))          # oldest first; the newest message stays
+            used -= tokens(
+                recent.pop(0).get("content")
+            )  # oldest first; the newest message stays
         result["short_term_messages"] = recent
         used = total()
         result.setdefault("metadata", {})["budget_trimmed"] = True
     return used
+
 
 logger = logging.getLogger("memory_service.proto.memory_handlers")
 
@@ -99,7 +118,7 @@ def _to_epoch_millis(value) -> int:
 
 
 def _extract_trace_id(context) -> str:
-    for key, val in (context.invocation_metadata() or []):
+    for key, val in context.invocation_metadata() or []:
         if key.lower() in ("x-trace-id", "x-request-id"):
             return val
     return str(uuid.uuid4())
@@ -138,7 +157,9 @@ class MemoryContextHandler(memory_pb2_grpc.MemoryServiceServicer):
     into a vector via EmbeddingClient when semantic fact retrieval is needed.
     """
 
-    def __init__(self, context_builder: ContextBuilder, embedding_client: EmbeddingClient):
+    def __init__(
+        self, context_builder: ContextBuilder, embedding_client: EmbeddingClient
+    ):
         self.context_builder = context_builder
         self.embedding_client = embedding_client
 
@@ -156,20 +177,29 @@ class MemoryContextHandler(memory_pb2_grpc.MemoryServiceServicer):
                     recent = []
                     try:
                         recent = await self.context_builder.retrieval_service.get_or_hydrate_recent_messages(
-                            request.conversation_id, limit=6)
+                            request.conversation_id, limit=6
+                        )
                     except Exception:
                         pass
                     query_vector = await self.embedding_client.generate_embedding(
-                        build_retrieval_query(request.query, recent))
+                        build_retrieval_query(request.query, recent)
+                    )
                 except Exception as e:
-                    logger.warning(f"Embedding generation failed, proceeding without semantic facts: {e}")
+                    logger.warning(
+                        f"Embedding generation failed, proceeding without semantic facts: {e}"
+                    )
 
             result = await self.context_builder.build_context(
                 user_id=request.user_id,
                 conversation_id=request.conversation_id,
                 query_vector=query_vector,
-                ancestors=[{"conversation_id": a.conversation_id, "upto_message_id": a.upto_message_id}
-                           for a in request.ancestors],
+                ancestors=[
+                    {
+                        "conversation_id": a.conversation_id,
+                        "upto_message_id": a.upto_message_id,
+                    }
+                    for a in request.ancestors
+                ],
                 use_graph_parents=False,
                 query_text=request.query or None,
             )
@@ -177,21 +207,37 @@ class MemoryContextHandler(memory_pb2_grpc.MemoryServiceServicer):
             total_tokens = fit_context_to_budget(result, int(request.max_tokens or 0))
 
             return memory_pb2.GetMemoryContextResponse(
-                short_term_messages=_messages_to_proto(result.get("short_term_messages", [])),
-                retrieved_history=_messages_to_proto(result.get("retrieved_history", [])),
-                anchors=[memory_pb2.Anchor(kind=a["kind"], text=a["text"], source_message_id=a.get("source_message_id") or "")
-                         for a in result.get("anchors", [])],
+                short_term_messages=_messages_to_proto(
+                    result.get("short_term_messages", [])
+                ),
+                retrieved_history=_messages_to_proto(
+                    result.get("retrieved_history", [])
+                ),
+                anchors=[
+                    memory_pb2.Anchor(
+                        kind=a["kind"],
+                        text=a["text"],
+                        source_message_id=a.get("source_message_id") or "",
+                    )
+                    for a in result.get("anchors", [])
+                ],
                 medium_summary=result.get("current_summary") or "",
                 long_term_facts=_facts_to_proto(result.get("relevant_facts", [])),
                 semantic_snippets=[],
                 total_tokens=total_tokens,
                 request_id=trace_id,
-                summary_version=int((result.get("summary_meta") or {}).get("summary_version") or 0),
-                summary_through_message_id=str((result.get("summary_meta") or {}).get("through_message_id") or ""),
+                summary_version=int(
+                    (result.get("summary_meta") or {}).get("summary_version") or 0
+                ),
+                summary_through_message_id=str(
+                    (result.get("summary_meta") or {}).get("through_message_id") or ""
+                ),
                 ancestor_summaries=[
                     memory_pb2.AncestorSummary(
-                        conversation_id=a["conversation_id"], summary=a["summary"],
-                        covers_through_message_id=a["covers_through_message_id"], summary_version=a["summary_version"],
+                        conversation_id=a["conversation_id"],
+                        summary=a["summary"],
+                        covers_through_message_id=a["covers_through_message_id"],
+                        summary_version=a["summary_version"],
                     )
                     for a in result.get("ancestor_summaries", [])
                 ],
@@ -208,7 +254,9 @@ class MemoryContextHandler(memory_pb2_grpc.MemoryServiceServicer):
         trace_id = _extract_trace_id(context)
         set_log_context(trace_id=trace_id, conversation_id=request.conversation_id)
         try:
-            logger.info(f"gRPC GetShortTermMemory request received for conversation={request.conversation_id}")
+            logger.info(
+                f"gRPC GetShortTermMemory request received for conversation={request.conversation_id}"
+            )
 
             messages = await self.context_builder.retrieval_service.get_or_hydrate_recent_messages(
                 request.conversation_id,

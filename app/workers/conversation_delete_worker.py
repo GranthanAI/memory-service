@@ -14,6 +14,7 @@ A delete that fails is never dropped: it is recorded in retry_jobs (job type "co
 original event to the delete retry topic, which this worker also consumes), becomes a FAILED dead-letter record after the attempt
 limit, and if even that record cannot be written the offset is not committed and the consumer rewinds. A lost delete is a privacy bug.
 """
+
 import asyncio
 import json
 import logging
@@ -34,9 +35,15 @@ JOB_TYPE = "conversation_delete"
 
 
 class ConversationDeleteWorker:
-    def __init__(self, memory_repo, cassandra_repo, milvus_repo, redis_client=None,
-                 bootstrap_servers: str = settings.KAFKA_BOOTSTRAP_SERVERS,
-                 group_id: str = "conversation-delete-worker-group"):
+    def __init__(
+        self,
+        memory_repo,
+        cassandra_repo,
+        milvus_repo,
+        redis_client=None,
+        bootstrap_servers: str = settings.KAFKA_BOOTSTRAP_SERVERS,
+        group_id: str = "conversation-delete-worker-group",
+    ):
         self.memory_repo = memory_repo
         self.cassandra_repo = cassandra_repo
         self.milvus_repo = milvus_repo
@@ -54,30 +61,43 @@ class ConversationDeleteWorker:
             return "ignored"
         snapshot = await self.memory_repo.get_snapshot(conversation_id)
         if snapshot and user_id and snapshot.get("user_id") not in (None, user_id):
-            return "skipped"                                       # never purge another user's conversation
+            return "skipped"  # never purge another user's conversation
         self.cassandra_repo.delete_conversation_data(conversation_id)
         await self.memory_repo.invalidate_conversation(conversation_id)
         if self.redis is not None:
             try:
-                await self.redis.delete(f"compact:msgs:{conversation_id}", f"compact:tokens:{conversation_id}",
-                                        f"compact:inflight:{conversation_id}")
+                await self.redis.delete(
+                    f"compact:msgs:{conversation_id}",
+                    f"compact:tokens:{conversation_id}",
+                    f"compact:inflight:{conversation_id}",
+                )
                 if user_id:
-                    await self.redis.zrem("compact:idle", f"{conversation_id}|{user_id}")
+                    await self.redis.zrem(
+                        "compact:idle", f"{conversation_id}|{user_id}"
+                    )
             except Exception as exc:
-                logger.warning("could not clear compaction counters (%s)", type(exc).__name__)
+                logger.warning(
+                    "could not clear compaction counters (%s)", type(exc).__name__
+                )
         if settings.DELETE_FACTS_WITH_CONVERSATION and user_id:
             for category in memory_policy.CATEGORIES:
-                for fact in self.cassandra_repo.get_facts(user_id, category):          # active facts only
+                for fact in self.cassandra_repo.get_facts(
+                    user_id, category
+                ):  # active facts only
                     if fact.get("conversation_id") == conversation_id:
                         # Retire (history kept, superseded_by none), Cassandra first; then drop the vector so it is never retrieved.
-                        self.cassandra_repo.retire_fact(user_id, category, fact["fact_id"], None)
+                        self.cassandra_repo.retire_fact(
+                            user_id, category, fact["fact_id"], None
+                        )
                         self.milvus_repo.delete_fact(user_id, str(fact["fact_id"]))
         return "purged"
 
     async def process(self, raw: bytes) -> str:
         """Handles one event; raises on failure (the caller records it for retry)."""
         envelope = json.loads(raw.decode("utf-8"))
-        payload = envelope.get("payload", envelope) if isinstance(envelope, dict) else {}
+        payload = (
+            envelope.get("payload", envelope) if isinstance(envelope, dict) else {}
+        )
         outcome = await self.purge(payload)
         CONVERSATION_DELETE_RESULTS.labels(outcome=outcome).inc()
         return outcome
@@ -97,17 +117,26 @@ class ConversationDeleteWorker:
             await self.process(msg.value)
             return True
         except Exception as exc:
-            logger.error("conversation purge failed (%s: %s); recording for retry", type(exc).__name__, exc)
+            logger.error(
+                "conversation purge failed (%s: %s); recording for retry",
+                type(exc).__name__,
+                exc,
+            )
             try:
                 payload = json.loads(msg.value.decode("utf-8"))
             except Exception:
                 payload = None
             try:
-                outcome = schedule_retry_or_park(self.cassandra_repo, JOB_TYPE, payload, msg.value, exc)
+                outcome = schedule_retry_or_park(
+                    self.cassandra_repo, JOB_TYPE, payload, msg.value, exc
+                )
                 CONVERSATION_DELETE_RESULTS.labels(outcome=outcome).inc()
                 return True
             except Exception as record_exc:
-                logger.error("could not record the failed purge (%s); rewinding", type(record_exc).__name__)
+                logger.error(
+                    "could not record the failed purge (%s); rewinding",
+                    type(record_exc).__name__,
+                )
                 CONVERSATION_DELETE_RESULTS.labels(outcome="rewound").inc()
                 try:
                     self._consumer.seek(tp, msg.offset)
@@ -118,10 +147,14 @@ class ConversationDeleteWorker:
 
     async def start(self) -> None:
         self._consumer = AIOKafkaConsumer(
-            CONVERSATION_DELETED, settings.KAFKA_CONVERSATION_DELETE_RETRY_TOPIC,
-            bootstrap_servers=self.bootstrap_servers, group_id=self.group_id,
-            enable_auto_commit=False, session_timeout_ms=settings.KAFKA_SESSION_TIMEOUT_MS,
-            max_poll_interval_ms=settings.KAFKA_MAX_POLL_INTERVAL_MS)
+            CONVERSATION_DELETED,
+            settings.KAFKA_CONVERSATION_DELETE_RETRY_TOPIC,
+            bootstrap_servers=self.bootstrap_servers,
+            group_id=self.group_id,
+            enable_auto_commit=False,
+            session_timeout_ms=settings.KAFKA_SESSION_TIMEOUT_MS,
+            max_poll_interval_ms=settings.KAFKA_MAX_POLL_INTERVAL_MS,
+        )
         await self._consumer.start()
         self.is_running = True
         self._task = asyncio.create_task(self._loop())

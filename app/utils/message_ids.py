@@ -4,6 +4,7 @@
   milliseconds, random inside one millisecond).
 * uuid5  - synthesized by the legacy ingestion path for events that carried no message ids; carries no time at all.
 """
+
 import uuid
 from datetime import datetime, timezone
 from typing import Optional

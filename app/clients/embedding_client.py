@@ -10,9 +10,9 @@ import logging
 import time
 from typing import List
 
+from app.clients.llm_client import AsyncGRPCConnectionPool
 from app.core.config import settings
 from app.core.exceptions import CircuitBreakerOpenException
-from app.clients.llm_client import AsyncGRPCConnectionPool
 from app.proto import embedding_pb2, embedding_pb2_grpc
 
 logger = logging.getLogger("memory_service.clients.embedding_client")
@@ -47,7 +47,7 @@ class GRPCEmbeddingClient(EmbeddingClient):
 
     def __init__(self, target: str, pool_size: int):
         self.pool = AsyncGRPCConnectionPool(target, pool_size)
-        
+
         # Dedicated circuit breaker state (decoupled from LLMClient)
         self._state = "CLOSED"  # CLOSED | OPEN | HALF_OPEN
         self._failures = 0
@@ -84,7 +84,9 @@ class GRPCEmbeddingClient(EmbeddingClient):
                 if elapsed > settings.CB_RECOVERY_TIMEOUT_SECONDS:
                     self._state = "HALF_OPEN"
                     self._successes_in_half_open = 0
-                    logger.info("GRPCEmbeddingClient circuit breaker recovery timeout expired. Transitioned to HALF_OPEN probe state.")
+                    logger.info(
+                        "GRPCEmbeddingClient circuit breaker recovery timeout expired. Transitioned to HALF_OPEN probe state."
+                    )
                 else:
                     logger.warning(
                         f"Rejecting gRPC call: Circuit breaker is OPEN for Embedding service. Cool down: {elapsed:.2f}s"
@@ -94,12 +96,9 @@ class GRPCEmbeddingClient(EmbeddingClient):
         # 2. Invoke GenerateEmbedding stub on the Embedding Service
         async def embed_stub(channel) -> List[float]:
             stub = embedding_pb2_grpc.EmbeddingServiceStub(channel)
-            request = embedding_pb2.EmbeddingRequest(
-                text=text
-            )
+            request = embedding_pb2.EmbeddingRequest(text=text)
             response = await stub.GenerateEmbedding(
-                request,
-                timeout=settings.GRPC_TIMEOUT_SECONDS
+                request, timeout=settings.GRPC_TIMEOUT_SECONDS
             )
             return list(response.embedding)
 
@@ -115,7 +114,9 @@ class GRPCEmbeddingClient(EmbeddingClient):
                         self._state = "CLOSED"
                         self._failures = 0
                         self._successes_in_half_open = 0
-                        logger.info("GRPCEmbeddingClient circuit breaker probe succeeded. Recovered state to CLOSED.")
+                        logger.info(
+                            "GRPCEmbeddingClient circuit breaker probe succeeded. Recovered state to CLOSED."
+                        )
                 elif self._state == "CLOSED":
                     self._failures = 0  # Reset sequential count
 
@@ -133,7 +134,10 @@ class GRPCEmbeddingClient(EmbeddingClient):
                     logger.critical(
                         f"GRPCEmbeddingClient circuit breaker probe call FAILED in HALF_OPEN. Tripping back to OPEN. Error: {e}"
                     )
-                elif self._state == "CLOSED" and self._failures >= settings.CB_FAILURE_THRESHOLD:
+                elif (
+                    self._state == "CLOSED"
+                    and self._failures >= settings.CB_FAILURE_THRESHOLD
+                ):
                     self._state = "OPEN"
                     logger.critical(
                         f"GRPCEmbeddingClient circuit breaker tripped to OPEN after {self._failures} consecutive failures. Error: {e}"
@@ -160,6 +164,7 @@ class MockEmbeddingClient(EmbeddingClient):
     async def generate_embedding(self, text: str) -> List[float]:
         """Generates a deterministic float vector using the text hash."""
         import hashlib
+
         h = hashlib.sha256(text.encode("utf-8")).digest()
         vector = []
         for i in range(self.dimension):

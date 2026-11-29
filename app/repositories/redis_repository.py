@@ -61,7 +61,7 @@ class RedisRepository:
                 "fact_version": int(data["fact_version"]),
                 "snapshot_version": int(data["snapshot_version"]),
                 "last_summary_msg_id": data.get("last_summary_msg_id") or None,
-                "updated_at": datetime.fromisoformat(data["updated_at"])
+                "updated_at": datetime.fromisoformat(data["updated_at"]),
             }
         except Exception as e:
             logger.error(f"Error fetching snapshot cache for {conversation_id}: {e}")
@@ -86,7 +86,7 @@ class RedisRepository:
             "last_summary_msg_id": snapshot.get("last_summary_msg_id") or "",
             "updated_at": (
                 snapshot.get("updated_at") or datetime.now(timezone.utc)
-            ).isoformat()
+            ).isoformat(),
         }
 
         try:
@@ -123,6 +123,7 @@ class RedisRepository:
             # Storing as base64 is clean and works on any connection pool!
             # Let's store base64 encoded compressed bytes as a string. That is 100% safe.
             import base64
+
             decoded = base64.b64decode(compressed.encode("utf-8"))
             text = decompress_to_string(decoded)
             record = self._parse_summary_record(text)
@@ -134,7 +135,8 @@ class RedisRepository:
     @staticmethod
     def _parse_summary_record(raw: str) -> Optional[Dict[str, Any]]:
         """A cached summary entry is either plain text (written before records existed) or a JSON record holding the
-        text together with its version and watermark. Returns the record, or None for plain text."""
+        text together with its version and watermark. Returns the record, or None for plain text.
+        """
         if not raw.startswith('{"v":1'):
             return None
         try:
@@ -143,7 +145,9 @@ class RedisRepository:
             return None
         return record if isinstance(record, dict) and "text" in record else None
 
-    async def get_summary_record(self, conversation_id: str) -> Optional[Dict[str, Any]]:
+    async def get_summary_record(
+        self, conversation_id: str
+    ) -> Optional[Dict[str, Any]]:
         """Summary text + version + watermark cached as one entry; None for a miss or a legacy plain-text entry."""
         key = self._summary_key(conversation_id)
         try:
@@ -151,34 +155,52 @@ class RedisRepository:
             if not encoded:
                 return None
             import base64
-            record = self._parse_summary_record(decompress_to_string(base64.b64decode(encoded.encode("utf-8"))))
+
+            record = self._parse_summary_record(
+                decompress_to_string(base64.b64decode(encoded.encode("utf-8")))
+            )
             if record is None:
                 return None
             return {
                 "text": record["text"],
                 "summary_version": int(record.get("summary_version") or 0),
                 "through_message_id": record.get("through_message_id"),
-                "through_created_at": datetime.fromisoformat(record["through_created_at"])
-                if record.get("through_created_at") else None,
+                "through_created_at": (
+                    datetime.fromisoformat(record["through_created_at"])
+                    if record.get("through_created_at")
+                    else None
+                ),
             }
         except Exception as e:
-            logger.error(f"Error fetching summary record cache for {conversation_id}: {e}")
+            logger.error(
+                f"Error fetching summary record cache for {conversation_id}: {e}"
+            )
             return None
 
-    async def set_summary_record(self, conversation_id: str, record: Dict[str, Any]) -> None:
+    async def set_summary_record(
+        self, conversation_id: str, record: Dict[str, Any]
+    ) -> None:
         """Caches text, version and watermark together (one key, one write)."""
         created = record.get("through_created_at")
-        payload = json.dumps({
-            "v": 1,
-            "text": record["text"],
-            "summary_version": int(record.get("summary_version") or 0),
-            "through_message_id": record.get("through_message_id"),
-            "through_created_at": created.isoformat() if hasattr(created, "isoformat") else created,
-        }, separators=(",", ":"))
+        payload = json.dumps(
+            {
+                "v": 1,
+                "text": record["text"],
+                "summary_version": int(record.get("summary_version") or 0),
+                "through_message_id": record.get("through_message_id"),
+                "through_created_at": (
+                    created.isoformat() if hasattr(created, "isoformat") else created
+                ),
+            },
+            separators=(",", ":"),
+        )
         try:
             import base64
+
             encoded = base64.b64encode(compress_string(payload)).decode("utf-8")
-            await self.client.set(self._summary_key(conversation_id), encoded, ex=self.ttl)
+            await self.client.set(
+                self._summary_key(conversation_id), encoded, ex=self.ttl
+            )
         except Exception as e:
             logger.error(f"Error caching summary record for {conversation_id}: {e}")
 
@@ -190,6 +212,7 @@ class RedisRepository:
         try:
             compressed = compress_string(summary_text)
             import base64
+
             encoded = base64.b64encode(compressed).decode("utf-8")
             await self.client.set(key, encoded, ex=self.ttl)
         except Exception as e:
@@ -206,10 +229,14 @@ class RedisRepository:
             data = await self.client.lrange(key, 0, -1)
             return [from_json(item) for item in data]
         except Exception as e:
-            logger.error(f"Error fetching recent messages cache for {conversation_id}: {e}")
+            logger.error(
+                f"Error fetching recent messages cache for {conversation_id}: {e}"
+            )
             return []
 
-    async def push_recent_message(self, conversation_id: str, message: Dict[str, Any]) -> None:
+    async def push_recent_message(
+        self, conversation_id: str, message: Dict[str, Any]
+    ) -> None:
         """
         Appends a message to the head of the Redis sliding list (newest first).
         Enforces the limit using LPUSH + LTRIM.
@@ -225,7 +252,9 @@ class RedisRepository:
         except Exception as e:
             logger.error(f"Error pushing recent message for {conversation_id}: {e}")
 
-    async def set_recent_messages(self, conversation_id: str, messages: List[Dict[str, Any]]) -> None:
+    async def set_recent_messages(
+        self, conversation_id: str, messages: List[Dict[str, Any]]
+    ) -> None:
         """
         Hydrates the cache with a full list of messages.
         Useful on cache misses to reload historical rows from Cassandra.
@@ -241,16 +270,22 @@ class RedisRepository:
             # If we push msg_oldest, then msg_middle, then msg_newest:
             # List state after push: [msg_newest, msg_middle, msg_oldest]
             # Yes! Pushing in reverse order of the list correctly reconstructs it!
-            serialized_list = [to_json(m) for m in reversed(messages[:self.message_limit])]
-            
+            serialized_list = [
+                to_json(m) for m in reversed(messages[: self.message_limit])
+            ]
+
             async with self.client.pipeline(transaction=True) as pipe:
                 pipe.delete(key)
                 if serialized_list:
-                    pipe.rpush(key, *reversed(serialized_list)) # Rpush keeps the exact list order
+                    pipe.rpush(
+                        key, *reversed(serialized_list)
+                    )  # Rpush keeps the exact list order
                 pipe.expire(key, self.ttl)
                 await pipe.execute()
         except Exception as e:
-            logger.error(f"Error setting recent messages cache for {conversation_id}: {e}")
+            logger.error(
+                f"Error setting recent messages cache for {conversation_id}: {e}"
+            )
 
     # ─── Cache Invalidation ──────────────────────────────────────────────────
 
@@ -264,7 +299,9 @@ class RedisRepository:
         rec_key = self._recent_key(conversation_id)
         try:
             await self.client.delete(snap_key, sum_key, rec_key)
-            logger.debug(f"Invalidated Redis cache keys for conversation '{conversation_id}'.")
+            logger.debug(
+                f"Invalidated Redis cache keys for conversation '{conversation_id}'."
+            )
         except Exception as e:
             logger.error(f"Error invalidating cache for {conversation_id}: {e}")
 

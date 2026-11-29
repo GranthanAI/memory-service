@@ -11,16 +11,19 @@ Route map:
 """
 
 import uuid
+
 from fastapi import FastAPI, Request
 from prometheus_client import make_asgi_app
 
 from app.api.routers import api_router
-from app.lifespan import lifespan
-from app.core.logging import set_log_context, clear_log_context, setup_logging
 from app.core.config import settings
+from app.core.logging import clear_log_context, set_log_context, setup_logging
 from app.core.sentry import init_sentry_from_settings
+from app.lifespan import lifespan
 
-setup_logging(debug_mode=False)   # INFO to stdout (JSON): without it the root logger stays at WARNING and every INFO line is lost
+setup_logging(
+    debug_mode=False
+)  # INFO to stdout (JSON): without it the root logger stays at WARNING and every INFO line is lost
 # The API and every worker/consumer (outbox, memory-update, summary, fact, embedding, retry scheduler, billing events, deletes) run in
 # this one process, so this single call covers all of them.
 init_sentry_from_settings(settings)
@@ -38,13 +41,14 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
+
 # ── HTTP Tracing Middleware ───────────────────────────────────────────────────
 @app.middleware("http")
 async def trace_id_middleware(request: Request, call_next):
     trace_id = request.headers.get("X-Trace-ID") or request.headers.get("X-Request-ID")
     if not trace_id:
         trace_id = str(uuid.uuid4())
-        
+
     set_log_context(trace_id=trace_id)
     try:
         response = await call_next(request)

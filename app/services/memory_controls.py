@@ -41,7 +41,9 @@ class MemoryControls:
         try:
             value = self.repo.get_memory_enabled(user_id)
         except Exception as e:
-            logger.error(f"Could not read memory setting for {user_id}; treating memory as OFF: {e}")
+            logger.error(
+                f"Could not read memory setting for {user_id}; treating memory as OFF: {e}"
+            )
             return False
         return True if value is None else bool(value)
 

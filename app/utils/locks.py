@@ -158,4 +158,6 @@ class RedisLockWatchdog:
             except asyncio.CancelledError:
                 pass
             self._task = None
-            logger.debug(f"Stopped Redis watchdog heartbeat for lock '{self.lock_key}'.")
+            logger.debug(
+                f"Stopped Redis watchdog heartbeat for lock '{self.lock_key}'."
+            )

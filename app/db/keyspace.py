@@ -4,12 +4,21 @@ The same logic lives in conversation-service (app/db/keyspace.py); keep the two 
 
 CLI: prints the CREATE KEYSPACE statement for the current configuration.
 """
+
 import re
 
 PRODUCTION_ENVIRONMENTS = frozenset({"production", "prod"})
 STRATEGIES = ("NetworkTopologyStrategy", "SimpleStrategy")
 CONSISTENCY_LEVELS = (
-    "ANY", "ONE", "TWO", "THREE", "QUORUM", "ALL", "LOCAL_QUORUM", "EACH_QUORUM", "LOCAL_ONE",
+    "ANY",
+    "ONE",
+    "TWO",
+    "THREE",
+    "QUORUM",
+    "ALL",
+    "LOCAL_QUORUM",
+    "EACH_QUORUM",
+    "LOCAL_ONE",
 )
 SERIAL_LEVELS = ("SERIAL", "LOCAL_SERIAL")
 PRODUCTION_MIN_RF = 3
@@ -20,21 +29,37 @@ def effective_replication_factor(rf: int | None, environment: str) -> int:
     """Explicit RF wins; otherwise 3 in production and 1 elsewhere (single-node development / staging)."""
     if rf is not None:
         return rf
-    return PRODUCTION_MIN_RF if environment.strip().lower() in PRODUCTION_ENVIRONMENTS else 1
+    return (
+        PRODUCTION_MIN_RF
+        if environment.strip().lower() in PRODUCTION_ENVIRONMENTS
+        else 1
+    )
 
 
 def validate_cassandra_settings(
-    environment: str, strategy: str, rf: int | None, keyspace: str, local_dc: str,
-    read_cl: str, write_cl: str, serial_cl: str,
+    environment: str,
+    strategy: str,
+    rf: int | None,
+    keyspace: str,
+    local_dc: str,
+    read_cl: str,
+    write_cl: str,
+    serial_cl: str,
 ) -> list[str]:
     """Return a list of problems (empty = fine)."""
     problems: list[str] = []
     if strategy not in STRATEGIES:
-        problems.append(f"CASSANDRA_REPLICATION_STRATEGY must be one of {', '.join(STRATEGIES)}")
+        problems.append(
+            f"CASSANDRA_REPLICATION_STRATEGY must be one of {', '.join(STRATEGIES)}"
+        )
     if not _IDENTIFIER.match(keyspace):
-        problems.append("CASSANDRA_KEYSPACE must be a plain identifier (letters, digits, underscore)")
+        problems.append(
+            "CASSANDRA_KEYSPACE must be a plain identifier (letters, digits, underscore)"
+        )
     if strategy == "NetworkTopologyStrategy" and not local_dc.strip():
-        problems.append("CASSANDRA_LOCAL_DC must name the datacenter for NetworkTopologyStrategy")
+        problems.append(
+            "CASSANDRA_LOCAL_DC must name the datacenter for NetworkTopologyStrategy"
+        )
     if rf is not None and rf < 1:
         problems.append("CASSANDRA_REPLICATION_FACTOR must be >= 1")
     for name, value, allowed in (
@@ -55,7 +80,9 @@ def validate_cassandra_settings(
     return problems
 
 
-def keyspace_cql(keyspace: str, strategy: str, local_dc: str, rf: int, durable_writes: bool = True) -> str:
+def keyspace_cql(
+    keyspace: str, strategy: str, local_dc: str, rf: int, durable_writes: bool = True
+) -> str:
     """CREATE KEYSPACE statement for the configured replication."""
     if not _IDENTIFIER.match(keyspace):
         raise ValueError("invalid keyspace name")
@@ -80,9 +107,13 @@ def is_read_query(query_text: str) -> bool:
 if __name__ == "__main__":  # pragma: no cover - exercised via `make schema`
     from app.core.config import settings
 
-    print(keyspace_cql(
-        settings.CASSANDRA_KEYSPACE,
-        settings.CASSANDRA_REPLICATION_STRATEGY,
-        settings.CASSANDRA_LOCAL_DC,
-        effective_replication_factor(settings.CASSANDRA_REPLICATION_FACTOR, settings.ENVIRONMENT),
-    ))
+    print(
+        keyspace_cql(
+            settings.CASSANDRA_KEYSPACE,
+            settings.CASSANDRA_REPLICATION_STRATEGY,
+            settings.CASSANDRA_LOCAL_DC,
+            effective_replication_factor(
+                settings.CASSANDRA_REPLICATION_FACTOR, settings.ENVIRONMENT
+            ),
+        )
+    )

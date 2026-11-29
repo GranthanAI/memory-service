@@ -47,22 +47,24 @@ from app.core.metrics import (
     COMPACTION_SOURCE_MESSAGES,
     SUMMARY_TOKENS,
 )
-from app.services import anchors as anchor_ledger
-from app.services.branch_validity import summary_valid_at_branch
 from app.repositories.cassandra_repository import CassandraRepository
 from app.repositories.memory_repository import MemoryRepository
+from app.schemas.llm import LLMMessage, SummarizeRequest
+from app.services import anchors as anchor_ledger
+from app.services.branch_validity import summary_valid_at_branch
 from app.services.llm_service import LLMService
-from app.schemas.llm import SummarizeRequest, LLMMessage
 from app.utils.token_counter import TokenCounter
 
 logger = logging.getLogger("memory_service.services.summary_service")
 
-FETCH_LIMIT = 200            # durable messages considered per attempt
+FETCH_LIMIT = 200  # durable messages considered per attempt
 CATCH_UP_FETCH_LIMIT = 1000  # one deeper read when the watermark is older than everything fetched (summary far behind)
-BATCH_SIZE = 40              # new messages summarized per model call
-MAX_BATCHES = 5              # model calls per job (leftovers are picked up by the next event)
-MAX_CAS_ATTEMPTS = 3         # re-reads after losing a concurrent update
-SUMMARY_MAX_CHARS = 6000     # secondary guard next to the token limit (a summary is compact)
+BATCH_SIZE = 40  # new messages summarized per model call
+MAX_BATCHES = 5  # model calls per job (leftovers are picked up by the next event)
+MAX_CAS_ATTEMPTS = 3  # re-reads after losing a concurrent update
+SUMMARY_MAX_CHARS = (
+    6000  # secondary guard next to the token limit (a summary is compact)
+)
 
 
 class SummaryOutputError(RuntimeError):
@@ -71,13 +73,16 @@ class SummaryOutputError(RuntimeError):
 
 class SummaryValidationError(RuntimeError):
     """The new summary lost a pinned fact or invented an entity, even after one corrective retry. Nothing was written: the
-    previous summary stays and the watermark does not advance, so the batch is summarized again later."""
+    previous summary stays and the watermark does not advance, so the batch is summarized again later.
+    """
 
 
 # Share of the token cap each section of the summary may use when the deterministic fallback has to cut (the prompt's headings,
 # most important first). Identifiers also live in the anchor ledger, so KEY FACTS can be cut without losing them.
 SECTION_WEIGHTS = (3.0, 3.0, 1.5, 2.0, 3.0, 2.0, 2.0, 1.0)
-_HEADING = re.compile(r"^\s*(?:#{1,3}\s*)?(?:\d+[.)]\s*)?([A-Z][A-Z &/'-]{3,})\s*:?\s*$")
+_HEADING = re.compile(
+    r"^\s*(?:#{1,3}\s*)?(?:\d+[.)]\s*)?([A-Z][A-Z &/'-]{3,})\s*:?\s*$"
+)
 
 
 class ConcurrentSummaryUpdate(RuntimeError):
@@ -85,19 +90,25 @@ class ConcurrentSummaryUpdate(RuntimeError):
 
 
 def _as_utc(value: Any) -> Optional[datetime]:
-    if isinstance(value, str):                    # the Redis window serializes timestamps as ISO strings
+    if isinstance(value, str):  # the Redis window serializes timestamps as ISO strings
         try:
             value = datetime.fromisoformat(value.replace("Z", "+00:00"))
         except ValueError:
             return None
     if not isinstance(value, datetime):
         return None
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+    return (
+        value.replace(tzinfo=timezone.utc)
+        if value.tzinfo is None
+        else value.astimezone(timezone.utc)
+    )
 
 
 def message_key(message: Dict[str, Any]) -> Tuple[datetime, str]:
     """Total order of messages: (created_at, message_id)."""
-    created = _as_utc(message.get("created_at")) or datetime.min.replace(tzinfo=timezone.utc)
+    created = _as_utc(message.get("created_at")) or datetime.min.replace(
+        tzinfo=timezone.utc
+    )
     return created, str(message.get("message_id") or "")
 
 
@@ -107,27 +118,31 @@ def select_new_messages(
     through_created_at: Optional[datetime],
 ) -> Tuple[List[Dict[str, Any]], bool]:
     """Messages strictly after the watermark, oldest first, plus whether older messages may be missing
-    (the watermark is older than everything that was fetched, so a gap cannot be ruled out)."""
+    (the watermark is older than everything that was fetched, so a gap cannot be ruled out).
+    """
     ordered = sorted(messages, key=message_key)
     if not through_message_id:
         return ordered, False
 
     mark_created = _as_utc(through_created_at)
-    if mark_created is None:                                   # legacy row: locate the watermark by id
+    if mark_created is None:  # legacy row: locate the watermark by id
         for index, m in enumerate(ordered):
             if str(m.get("message_id")) == str(through_message_id):
-                return ordered[index + 1:], False
-        return ordered, True                                   # watermark not retained: summarize what is there
+                return ordered[index + 1 :], False
+        return ordered, True  # watermark not retained: summarize what is there
 
     mark = (mark_created, str(through_message_id))
     new = [m for m in ordered if message_key(m) > mark]
-    gap = bool(ordered) and len(ordered) >= FETCH_LIMIT and message_key(ordered[0]) > mark
+    gap = (
+        bool(ordered) and len(ordered) >= FETCH_LIMIT and message_key(ordered[0]) > mark
+    )
     return new, gap
 
 
 def validate_summary(text: Optional[str]) -> str:
     """Empty output is unusable. Over-long output is NOT rejected here any more: SummaryService refines it or trims it
-    deterministically, so a verbose model can never make an update (and its watermark) get lost."""
+    deterministically, so a verbose model can never make an update (and its watermark) get lost.
+    """
     cleaned = (text or "").strip()
     if not cleaned:
         raise SummaryOutputError("summary model returned an empty result")
@@ -150,7 +165,9 @@ class SummaryService:
         self.memory_repo = memory_repo
         self.cassandra_repo = cassandra_repo
         self.llm_service = llm_service
-        self.scheduler = scheduler                 # optional CompactionScheduler: told when a summary was committed
+        self.scheduler = (
+            scheduler  # optional CompactionScheduler: told when a summary was committed
+        )
         self.counter = counter or TokenCounter()
 
     async def process_incremental_summary(
@@ -164,14 +181,18 @@ class SummaryService:
         summarized, so a child branch can inherit a summary that ends exactly there."""
         snapshot = await self.memory_repo.get_snapshot(conversation_id)
         if not snapshot:
-            raise ValueError(f"Snapshot not found for conversation '{conversation_id}'.")
+            raise ValueError(
+                f"Snapshot not found for conversation '{conversation_id}'."
+            )
 
         started = time.monotonic()
         committed = 0
         consumed_ids: List[str] = []
         try:
             for _batch in range(MAX_BATCHES):
-                outcome = await self._summarize_one_batch(conversation_id, upto_message_id)
+                outcome = await self._summarize_one_batch(
+                    conversation_id, upto_message_id
+                )
                 if outcome is None:
                     break
                 committed += 1
@@ -196,27 +217,44 @@ class SummaryService:
             # Only the summary columns are written. The snapshot row was read before the model call; writing it back
             # whole would reset message_count / snapshot_version that the dispatcher bumped in the meantime.
             await self.memory_repo.update_snapshot_summary_fields(
-                conversation_id, snapshot["summary_version"], snapshot["last_summary_msg_id"])
+                conversation_id,
+                snapshot["summary_version"],
+                snapshot["last_summary_msg_id"],
+            )
             await self.memory_repo.invalidate_conversation(conversation_id)
         else:
             COMPACTION_RESULTS.labels(outcome="nothing_new").inc()
-            logger.info(f"No new messages after the summary watermark for '{conversation_id}'; no new version.")
+            logger.info(
+                f"No new messages after the summary watermark for '{conversation_id}'; no new version."
+            )
         if self.scheduler is not None:
             # Pressure restarts from the NEW watermark: messages that arrived while the job ran are still pending.
-            pending_messages, pending_tokens = self._pending_after_watermark(conversation_id)
-            await self.scheduler.reset(conversation_id, pending_messages, pending_tokens)
+            pending_messages, pending_tokens = self._pending_after_watermark(
+                conversation_id
+            )
+            await self.scheduler.reset(
+                conversation_id, pending_messages, pending_tokens
+            )
         return snapshot
 
     def _pending_after_watermark(self, conversation_id: str) -> Tuple[int, int]:
         """(messages, tokens) stored after the committed watermark, counted from the durable rows."""
         try:
             row = self.cassandra_repo.get_summary(conversation_id) or {}
-            fetched = self.cassandra_repo.get_recent_messages(conversation_id, limit=FETCH_LIMIT)
-            new, _gap = select_new_messages(fetched, row.get("through_message_id"), row.get("through_created_at"))
+            fetched = self.cassandra_repo.get_recent_messages(
+                conversation_id, limit=FETCH_LIMIT
+            )
+            new, _gap = select_new_messages(
+                fetched, row.get("through_message_id"), row.get("through_created_at")
+            )
         except Exception as exc:
-            logger.warning("could not recount pending messages (%s)", type(exc).__name__)
+            logger.warning(
+                "could not recount pending messages (%s)", type(exc).__name__
+            )
             return 0, 0
-        return len(new), sum(self.counter.count(m.get("content") or "") + 4 for m in new)
+        return len(new), sum(
+            self.counter.count(m.get("content") or "") + 4 for m in new
+        )
 
     async def _renew_inflight(self, conversation_id: str) -> None:
         renew = getattr(self.scheduler, "renew", None)
@@ -224,23 +262,32 @@ class SummaryService:
             return
         try:
             await renew(conversation_id)
-        except Exception as exc:                                  # best effort: the TTL is already generous
-            logger.warning("could not renew the compaction guard (%s)", type(exc).__name__)
+        except Exception as exc:  # best effort: the TTL is already generous
+            logger.warning(
+                "could not renew the compaction guard (%s)", type(exc).__name__
+            )
 
     # ─── fitting ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
     def _over_limit(self, text: str) -> bool:
-        return self.counter.count(text) > settings.SUMMARY_MAX_TOKENS or len(text) > SUMMARY_MAX_CHARS
+        return (
+            self.counter.count(text) > settings.SUMMARY_MAX_TOKENS
+            or len(text) > SUMMARY_MAX_CHARS
+        )
 
     async def _consolidate(self, text: str, target_tokens: int) -> Optional[str]:
         """One shorter rewrite through the existing summarization capability. Never raises: if it is unavailable or
-        fails, the caller keeps what it has (and falls back deterministically if that is over the limit)."""
+        fails, the caller keeps what it has (and falls back deterministically if that is over the limit).
+        """
         consolidate = getattr(self.llm_service, "consolidate_summary", None)
         if consolidate is None:
             return None
         try:
             from app.schemas.llm import ConsolidateSummaryRequest
-            response = await consolidate(ConsolidateSummaryRequest(summary=text, target_tokens=target_tokens))
+
+            response = await consolidate(
+                ConsolidateSummaryRequest(summary=text, target_tokens=target_tokens)
+            )
             shorter = (response.summary or "").strip()
             return shorter or None
         except Exception as exc:
@@ -255,7 +302,9 @@ class SummaryService:
                 sections.append([line, []])
             else:
                 sections[-1][1].append(line)
-        return [(h, b) for h, b in sections if h is not None or any(l.strip() for l in b)]
+        return [
+            (h, b) for h, b in sections if h is not None or any(l.strip() for l in b)
+        ]
 
     def _trim_by_sections(self, text: str) -> Optional[str]:
         """Cut each section to its own budget at whole lines (bullets), instead of cutting the END of the text, which is
@@ -266,10 +315,20 @@ class SummaryService:
         if len(headed) < 2:
             return None
         cap = settings.SUMMARY_MAX_TOKENS
-        weights = {i: SECTION_WEIGHTS[min(n, len(SECTION_WEIGHTS) - 1)] for n, i in enumerate(headed)}
-        cost = {i: self.counter.count("\n".join(([sections[i][0]] if sections[i][0] else []) + sections[i][1])) for i in range(len(sections))}
+        weights = {
+            i: SECTION_WEIGHTS[min(n, len(SECTION_WEIGHTS) - 1)]
+            for n, i in enumerate(headed)
+        }
+        cost = {
+            i: self.counter.count(
+                "\n".join(([sections[i][0]] if sections[i][0] else []) + sections[i][1])
+            )
+            for i in range(len(sections))
+        }
         budget = {i: 0.0 for i in range(len(sections))}
-        pool = float(cap - sum(cost[i] for i in range(len(sections)) if i not in weights))      # preamble is kept as is
+        pool = float(
+            cap - sum(cost[i] for i in range(len(sections)) if i not in weights)
+        )  # preamble is kept as is
         open_ids = set(weights)
         while open_ids and pool > 0:
             total_w = sum(weights[i] for i in open_ids)
@@ -294,7 +353,9 @@ class SummaryService:
                     break
                 kept.append(line)
                 used += c
-            if any(l.strip() for l in kept):                       # a heading with nothing under it is not kept
+            if any(
+                l.strip() for l in kept
+            ):  # a heading with nothing under it is not kept
                 out.extend(([heading] if heading else []) + kept)
         return "\n".join(out).strip()
 
@@ -324,8 +385,14 @@ class SummaryService:
             if self._over_limit(text):
                 text, outcome = self._trim(text), "fallback_trimmed"
         elif self.counter.count(text) >= cap * settings.SUMMARY_CONSOLIDATE_RATIO:
-            shorter = await self._consolidate(text, int(cap * settings.SUMMARY_CONSOLIDATE_TARGET_RATIO))
-            if shorter and not self._over_limit(shorter) and self.counter.count(shorter) < self.counter.count(text):
+            shorter = await self._consolidate(
+                text, int(cap * settings.SUMMARY_CONSOLIDATE_TARGET_RATIO)
+            )
+            if (
+                shorter
+                and not self._over_limit(shorter)
+                and self.counter.count(shorter) < self.counter.count(text)
+            ):
                 text, outcome = shorter, "consolidated"
         return validate_summary(text), outcome
 
@@ -337,19 +404,28 @@ class SummaryService:
             return []
         try:
             return list(lister(conversation_id) or [])
-        except Exception as exc:                                  # the ledger is additive: a read failure must not block summaries
+        except (
+            Exception
+        ) as exc:  # the ledger is additive: a read failure must not block summaries
             logger.warning("anchor ledger unavailable (%s)", type(exc).__name__)
             return []
 
-    async def _summarize_and_validate(self, conversation_id: str, previous_text: str, batch: List[Dict[str, Any]]):
+    async def _summarize_and_validate(
+        self, conversation_id: str, previous_text: str, batch: List[Dict[str, Any]]
+    ):
         """One model call (plus at most SUMMARY_VALIDATION_RETRIES corrective retries) producing a summary that is checked
         against the anchor ledger. Returns (summary, fit outcome, ledger entries to write). Raises SummaryValidationError
-        when the summary still loses a pinned fact or invents an entity: nothing is written then."""
+        when the summary still loses a pinned fact or invents an entity: nothing is written then.
+        """
+
         def request(feedback: Optional[str] = None) -> SummarizeRequest:
             return SummarizeRequest(
                 previous_summary=previous_text,
-                new_messages=[LLMMessage(role=m["role"], content=m["content"]) for m in batch],
-                feedback=feedback)
+                new_messages=[
+                    LLMMessage(role=m["role"], content=m["content"]) for m in batch
+                ],
+                feedback=feedback,
+            )
 
         response = await self.llm_service.summarize(request())
         text, fit_outcome = await self.fit_summary(response.summary)
@@ -357,26 +433,43 @@ class SummaryService:
             return text, fit_outcome, []
 
         prior = self._load_ledger(conversation_id)
-        if not prior and previous_text.strip():                   # bootstrap: a summary written before the ledger existed
-            prior = [{"kind": "identifier", "text": t, "source_message_id": "", "status": "active"}
-                     for t in anchor_ledger.hard_entities(previous_text)]
+        if (
+            not prior and previous_text.strip()
+        ):  # bootstrap: a summary written before the ledger existed
+            prior = [
+                {
+                    "kind": "identifier",
+                    "text": t,
+                    "source_message_id": "",
+                    "status": "active",
+                }
+                for t in anchor_ledger.hard_entities(previous_text)
+            ]
         new_anchors = anchor_ledger.extract_identifiers(batch)
         done_texts: List[str] = []
         extractor = getattr(self.llm_service, "extract_anchors", None)
         if settings.ANCHOR_LLM_EXTRACTION and extractor is not None:
-            open_items = [a["text"] for a in prior if a.get("kind") == "open_item" and a.get("status") == "open"]
+            open_items = [
+                a["text"]
+                for a in prior
+                if a.get("kind") == "open_item" and a.get("status") == "open"
+            ]
             try:
                 judged, done_texts = await extractor(batch, open_items)
                 new_anchors = new_anchors + list(judged)
-            except Exception as exc:                              # identifiers still protect the numbers and names
+            except Exception as exc:  # identifiers still protect the numbers and names
                 logger.warning("anchor extraction unavailable (%s)", type(exc).__name__)
         merged = anchor_ledger.merge_ledger(prior, new_anchors, done_texts)
         new_text = " ".join(str(m.get("content") or "") for m in batch)
 
         def check(summary: str):
             return anchor_ledger.validate_summary(
-                new_summary=summary, previous_summary=previous_text, new_messages_text=new_text,
-                prior_ledger=prior, merged_ledger=merged)
+                new_summary=summary,
+                previous_summary=previous_text,
+                new_messages_text=new_text,
+                prior_ledger=prior,
+                merged_ledger=merged,
+            )
 
         report = check(text)
         for _ in range(settings.SUMMARY_VALIDATION_RETRIES):
@@ -387,39 +480,72 @@ class SummaryService:
             report = check(text)
         if not report.ok:
             lost = bool(report.lost_anchors or report.dropped_open_items)
-            COMPACTION_RESULTS.labels(outcome="anchor_lost" if lost else "unsupported_entity").inc()
+            COMPACTION_RESULTS.labels(
+                outcome="anchor_lost" if lost else "unsupported_entity"
+            ).inc()
             raise SummaryValidationError(
                 f"summary for '{conversation_id}' failed validation (lost={len(report.lost_anchors)}, "
                 f"open_items_dropped={len(report.dropped_open_items)}, unsupported={len(report.unsupported_entities)}); "
-                "the previous summary is kept and the batch stays unsummarized")
+                "the previous summary is kept and the batch stays unsummarized"
+            )
 
-        stored = {r["anchor_id"]: r.get("status") for r in prior if r.get("anchor_id")}     # bootstrap rows are not stored yet
-        changes = [a for a in merged if a.anchor_id not in stored or stored[a.anchor_id] != a.status]
+        stored = {
+            r["anchor_id"]: r.get("status") for r in prior if r.get("anchor_id")
+        }  # bootstrap rows are not stored yet
+        changes = [
+            a
+            for a in merged
+            if a.anchor_id not in stored or stored[a.anchor_id] != a.status
+        ]
         return text, fit_outcome, changes
 
-    async def _summarize_one_batch(self, conversation_id: str, upto_message_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    async def _summarize_one_batch(
+        self, conversation_id: str, upto_message_id: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
         """One read -> model -> conditional write cycle. None = nothing new."""
         for attempt in range(1, MAX_CAS_ATTEMPTS + 1):
             row = self.cassandra_repo.get_summary(conversation_id) or {}
             expected_version = row.get("summary_version") if row else None
             previous_text = (row.get("summary_text") or "") if row else ""
 
-            fetched = self.cassandra_repo.get_recent_messages(conversation_id, limit=FETCH_LIMIT)
-            new, gap = select_new_messages(fetched, row.get("through_message_id"), row.get("through_created_at"))
+            fetched = self.cassandra_repo.get_recent_messages(
+                conversation_id, limit=FETCH_LIMIT
+            )
+            new, gap = select_new_messages(
+                fetched, row.get("through_message_id"), row.get("through_created_at")
+            )
             if gap:
                 # The summary is far behind: read deeper once, so messages older than the newest FETCH_LIMIT are not lost.
-                fetched = self.cassandra_repo.get_recent_messages(conversation_id, limit=CATCH_UP_FETCH_LIMIT)
-                new, gap = select_new_messages(fetched, row.get("through_message_id"), row.get("through_created_at"))
+                fetched = self.cassandra_repo.get_recent_messages(
+                    conversation_id, limit=CATCH_UP_FETCH_LIMIT
+                )
+                new, gap = select_new_messages(
+                    fetched,
+                    row.get("through_message_id"),
+                    row.get("through_created_at"),
+                )
                 if gap or len(fetched) >= CATCH_UP_FETCH_LIMIT:
-                    logger.warning(f"Possible message gap before the summary watermark for '{conversation_id}'.")
+                    logger.warning(
+                        f"Possible message gap before the summary watermark for '{conversation_id}'."
+                    )
             if upto_message_id:
-                new = [m for m in new if summary_valid_at_branch(m.get("message_id"), upto_message_id, m.get("created_at"))]
+                new = [
+                    m
+                    for m in new
+                    if summary_valid_at_branch(
+                        m.get("message_id"), upto_message_id, m.get("created_at")
+                    )
+                ]
             if not new:
                 return None
             batch = new[:BATCH_SIZE]
 
-            await self._renew_inflight(conversation_id)               # the in-flight guard must outlive a slow model call
-            text, fit_outcome, ledger_changes = await self._summarize_and_validate(conversation_id, previous_text, batch)
+            await self._renew_inflight(
+                conversation_id
+            )  # the in-flight guard must outlive a slow model call
+            text, fit_outcome, ledger_changes = await self._summarize_and_validate(
+                conversation_id, previous_text, batch
+            )
 
             last = batch[-1]
             record = {
@@ -460,7 +586,9 @@ class SummaryService:
                     "through_message_id": record["through_message_id"],
                     "more": len(new) > len(batch),
                 }
-            logger.info(f"Summary update for '{conversation_id}' lost a concurrent write (attempt {attempt}); re-reading.")
+            logger.info(
+                f"Summary update for '{conversation_id}' lost a concurrent write (attempt {attempt}); re-reading."
+            )
 
         raise ConcurrentSummaryUpdate(
             f"summary for '{conversation_id}' kept changing concurrently ({MAX_CAS_ATTEMPTS} attempts)"

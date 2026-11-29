@@ -21,18 +21,20 @@ async def test_redis_snapshot_caching():
     and get_snapshot parses them back to correct Python types.
     """
     mock_redis = MagicMock()
-    mock_redis.hgetall = AsyncMock(return_value={
-        "conversation_id": "conv-abc",
-        "user_id": "user-xyz",
-        "message_count": "45",
-        "state": "ACTIVE",
-        "summary_version": "3",
-        "fact_version": "5",
-        "snapshot_version": "1",
-        "last_summary_msg_id": "msg-12",
-        "updated_at": "2026-08-02T12:00:00+00:00"
-    })
-    
+    mock_redis.hgetall = AsyncMock(
+        return_value={
+            "conversation_id": "conv-abc",
+            "user_id": "user-xyz",
+            "message_count": "45",
+            "state": "ACTIVE",
+            "summary_version": "3",
+            "fact_version": "5",
+            "snapshot_version": "1",
+            "last_summary_msg_id": "msg-12",
+            "updated_at": "2026-08-02T12:00:00+00:00",
+        }
+    )
+
     mock_pipe = MagicMock()
     mock_pipe.hset = MagicMock()
     mock_pipe.expire = MagicMock()
@@ -59,10 +61,10 @@ async def test_redis_snapshot_caching():
         "fact_version": 5,
         "snapshot_version": 1,
         "last_summary_msg_id": "msg-12",
-        "updated_at": datetime(2026, 8, 2, 12, 0, 0, tzinfo=timezone.utc)
+        "updated_at": datetime(2026, 8, 2, 12, 0, 0, tzinfo=timezone.utc),
     }
     await repo.set_snapshot(input_snap)
-    
+
     mock_redis.pipeline.assert_called_once_with(transaction=True)
     mock_pipe.hset.assert_called_once()
     mock_pipe.expire.assert_called_once_with("snapshot:conv-abc", 2592000)
@@ -74,13 +76,15 @@ async def test_redis_summary_compression():
     Verifies that summaries are compressed, base64-encoded, and correctly retrieved.
     """
     mock_redis = MagicMock()
-    
+
     # Pre-calculated base64 zstd payload of 'This is a long summary'
     import base64
+
     from app.utils.compression import compress_string
+
     compressed = compress_string("This is a long summary")
     encoded_str = base64.b64encode(compressed).decode("utf-8")
-    
+
     mock_redis.get = AsyncMock(return_value=encoded_str)
     mock_redis.set = AsyncMock()
 
@@ -120,7 +124,7 @@ async def test_redis_recent_messages_sliding_list():
         "message_id": "msg-123",
         "role": "user",
         "content": "Hello",
-        "created_at": datetime.utcnow()
+        "created_at": datetime.utcnow(),
     }
 
     await repo.push_recent_message("conv-abc", msg)
@@ -143,7 +147,5 @@ async def test_redis_cache_invalidation():
     await repo.invalidate_conversation("conv-abc")
 
     mock_redis.delete.assert_called_once_with(
-        "snapshot:conv-abc",
-        "summary:conv-abc",
-        "recent:conv-abc"
+        "snapshot:conv-abc", "summary:conv-abc", "recent:conv-abc"
     )

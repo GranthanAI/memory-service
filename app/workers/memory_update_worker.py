@@ -34,11 +34,11 @@ from typing import Any, Optional
 from aiokafka import AIOKafkaConsumer
 
 from app.core.config import settings
+from app.core.metrics import MEMORY_UPDATE_RESULTS
 from app.events.dispatcher import EventDispatcher
 from app.services.summary_service import _as_utc
-from app.core.metrics import MEMORY_UPDATE_RESULTS
-from app.workers.retry_support import schedule_retry_or_park
 from app.utils.message_ids import uuid7_datetime
+from app.workers.retry_support import schedule_retry_or_park
 
 logger = logging.getLogger("memory_service.workers.memory_update_worker")
 
@@ -63,8 +63,12 @@ def turn_identity(payload: dict) -> dict:
     assistant_mid = payload.get("assistant_message_id") or None
     event_ts = _as_utc(timestamp) or datetime.now(timezone.utc)
 
-    user_ts = _as_utc(payload.get("user_created_at")) or uuid7_datetime(user_mid) or event_ts
-    assistant_ts = _as_utc(payload.get("assistant_created_at")) or uuid7_datetime(assistant_mid)
+    user_ts = (
+        _as_utc(payload.get("user_created_at")) or uuid7_datetime(user_mid) or event_ts
+    )
+    assistant_ts = _as_utc(payload.get("assistant_created_at")) or uuid7_datetime(
+        assistant_mid
+    )
     if assistant_ts is None:
         assistant_ts = max(event_ts, user_ts)
     # The assistant answers the user: never at or before the user message, whatever the source of the times.
@@ -74,8 +78,14 @@ def turn_identity(payload: dict) -> dict:
     return {
         "user_event_id": _derive_id(base_key, "user"),
         "assistant_event_id": _derive_id(base_key, "assistant"),
-        "user_message_id": str(user_mid) if user_mid else _derive_id(base_key, "user", "msg"),
-        "assistant_message_id": str(assistant_mid) if assistant_mid else _derive_id(base_key, "assistant", "msg"),
+        "user_message_id": (
+            str(user_mid) if user_mid else _derive_id(base_key, "user", "msg")
+        ),
+        "assistant_message_id": (
+            str(assistant_mid)
+            if assistant_mid
+            else _derive_id(base_key, "assistant", "msg")
+        ),
         "user_created_at": user_ts.isoformat(),
         "assistant_created_at": assistant_ts.isoformat(),
         "timestamp": timestamp,
@@ -86,6 +96,7 @@ def turn_identity(payload: dict) -> dict:
 # original payload to the memory-update topic after an exponential backoff); after this many attempts the job is parked
 # as FAILED (the dead-letter record) instead of being retried forever.
 from app.workers.retry_support import MAX_ATTEMPTS as MAX_INGEST_ATTEMPTS  # noqa: E402
+
 JOB_TYPE = "memory_update"
 
 
@@ -108,7 +119,7 @@ class MemoryUpdateWorker:
         cassandra_repo=None,
     ):
         self.dispatcher = dispatcher
-        self.cassandra_repo = cassandra_repo        # retry/DLQ records (retry_jobs); None disables retries (old behaviour)
+        self.cassandra_repo = cassandra_repo  # retry/DLQ records (retry_jobs); None disables retries (old behaviour)
         self.bootstrap_servers = bootstrap_servers
         self.group_id = group_id
         self._consumer = None
@@ -116,7 +127,9 @@ class MemoryUpdateWorker:
         self._task = None
 
     async def start(self) -> None:
-        logger.info(f"Starting MemoryUpdateWorker on topic {settings.KAFKA_MEMORY_UPDATE_TOPIC}")
+        logger.info(
+            f"Starting MemoryUpdateWorker on topic {settings.KAFKA_MEMORY_UPDATE_TOPIC}"
+        )
         self._consumer = AIOKafkaConsumer(
             settings.KAFKA_MEMORY_UPDATE_TOPIC,
             bootstrap_servers=self.bootstrap_servers,
@@ -140,7 +153,7 @@ class MemoryUpdateWorker:
                 for tp, messages in msg_batch.items():
                     for msg in messages:
                         if not await self._handle_message(tp, msg):
-                            break                      # could not even record the failure: rewound, will be redelivered
+                            break  # could not even record the failure: rewound, will be redelivered
                     else:
                         await self._consumer.commit()
             except asyncio.CancelledError:
@@ -151,7 +164,8 @@ class MemoryUpdateWorker:
 
     async def _handle_message(self, tp, msg) -> bool:
         """Processes one Kafka message. True = safe to commit past it (processed, or a retry/dead-letter record is
-        durable). False = nothing was recorded; the consumer was rewound to this message and must not commit."""
+        durable). False = nothing was recorded; the consumer was rewound to this message and must not commit.
+        """
         raw = msg.value
         payload: Optional[dict] = None
         try:
@@ -159,6 +173,7 @@ class MemoryUpdateWorker:
             if not isinstance(payload, dict):
                 raise ValueError("payload is not a JSON object")
             from app.services.usage_metering import REQUEST_MESSAGE_ID
+
             token = REQUEST_MESSAGE_ID.set(payload.get("request_message_id") or None)
             try:
                 await self._process_turn(payload)
@@ -167,12 +182,16 @@ class MemoryUpdateWorker:
             MEMORY_UPDATE_RESULTS.labels(outcome="ingested").inc()
             return True
         except Exception as exc:
-            logger.error(f"MemoryUpdateWorker failed to process message: {type(exc).__name__}: {exc}")
+            logger.error(
+                f"MemoryUpdateWorker failed to process message: {type(exc).__name__}: {exc}"
+            )
             try:
                 self._schedule_retry_or_park(payload, raw, exc)
                 return True
             except Exception as record_exc:
-                logger.error(f"MemoryUpdateWorker could not record the failure ({type(record_exc).__name__}); rewinding")
+                logger.error(
+                    f"MemoryUpdateWorker could not record the failure ({type(record_exc).__name__}); rewinding"
+                )
                 MEMORY_UPDATE_RESULTS.labels(outcome="rewound").inc()
                 try:
                     self._consumer.seek(tp, msg.offset)
@@ -181,11 +200,19 @@ class MemoryUpdateWorker:
                 await asyncio.sleep(2.0)
                 return False
 
-    def _schedule_retry_or_park(self, payload: Optional[dict], raw: bytes, exc: Exception) -> None:
+    def _schedule_retry_or_park(
+        self, payload: Optional[dict], raw: bytes, exc: Exception
+    ) -> None:
         """Writes the retry job (or, past the attempt limit / for an undecodable payload, a FAILED dead-letter record)."""
-        MEMORY_UPDATE_RESULTS.labels(outcome=schedule_retry_or_park(self.cassandra_repo, JOB_TYPE, payload, raw, exc)).inc()
+        MEMORY_UPDATE_RESULTS.labels(
+            outcome=schedule_retry_or_park(
+                self.cassandra_repo, JOB_TYPE, payload, raw, exc
+            )
+        ).inc()
 
-    async def _replace_discarded_answer(self, payload: dict, conversation_id: str) -> None:
+    async def _replace_discarded_answer(
+        self, payload: dict, conversation_id: str
+    ) -> None:
         """A regenerated answer REPLACES the one it supersedes in the durable window (and the cached one), instead of
         sitting next to it. Matches by message id, so only events that carry real ids can replace (legacy uuid5 ids never
         match). The old answer may already be inside a summary: summaries are rebuilt from raw messages going forward,
@@ -195,28 +222,56 @@ class MemoryUpdateWorker:
             return
         for row in self.cassandra_repo.get_recent_messages(conversation_id, limit=400):
             if str(row.get("message_id")) == str(old_id):
-                self.cassandra_repo.delete_recent_message_row(conversation_id, row["created_at"], row["message_id"])
+                self.cassandra_repo.delete_recent_message_row(
+                    conversation_id, row["created_at"], row["message_id"]
+                )
                 memory_repo = getattr(self.dispatcher, "memory_repo", None)
                 if memory_repo is not None:
                     await memory_repo.invalidate_conversation(conversation_id)
                 MEMORY_UPDATE_RESULTS.labels(outcome="answer_replaced").inc()
                 return
 
-    def _enqueue_explicit_memory(self, payload: dict, conversation_id: str, user_id: str, user_message_id: str) -> None:
+    def _enqueue_explicit_memory(
+        self, payload: dict, conversation_id: str, user_id: str, user_message_id: str
+    ) -> None:
         """Fast path for short conversations: facts used to be extracted only after a summary, so a chat of a few messages
         never produced any. A message that asks to be remembered ("remember that...", "from now on...") schedules an
-        extraction for THAT message right away (side-channel job: it does not touch the snapshot state machine)."""
+        extraction for THAT message right away (side-channel job: it does not touch the snapshot state machine).
+        """
         from app.services import memory_policy
-        if (not settings.EXPLICIT_MEMORY_FAST_PATH or self.cassandra_repo is None
-                or not memory_policy.is_explicit_memory_request(payload.get("user_message", ""))):
+
+        if (
+            not settings.EXPLICIT_MEMORY_FAST_PATH
+            or self.cassandra_repo is None
+            or not memory_policy.is_explicit_memory_request(
+                payload.get("user_message", "")
+            )
+        ):
             return
-        self.cassandra_repo.insert_outbox_job({
-            "status": "PENDING", "created_at": datetime.now(timezone.utc), "job_id": uuid.uuid4(),
-            "topic": settings.KAFKA_FACT_TOPIC, "conversation_id": conversation_id,
-            "payload": json.dumps({"conversation_id": conversation_id, "user_id": user_id, "version": 0,
-                                   "reason": "explicit", "message_ids": [user_message_id],
-                                   **({"request_message_id": payload["request_message_id"]} if payload.get("request_message_id") else {})}),
-            "attempt_count": 0})
+        self.cassandra_repo.insert_outbox_job(
+            {
+                "status": "PENDING",
+                "created_at": datetime.now(timezone.utc),
+                "job_id": uuid.uuid4(),
+                "topic": settings.KAFKA_FACT_TOPIC,
+                "conversation_id": conversation_id,
+                "payload": json.dumps(
+                    {
+                        "conversation_id": conversation_id,
+                        "user_id": user_id,
+                        "version": 0,
+                        "reason": "explicit",
+                        "message_ids": [user_message_id],
+                        **(
+                            {"request_message_id": payload["request_message_id"]}
+                            if payload.get("request_message_id")
+                            else {}
+                        ),
+                    }
+                ),
+                "attempt_count": 0,
+            }
+        )
         MEMORY_UPDATE_RESULTS.labels(outcome="explicit_memory_queued").inc()
 
     async def _process_turn(self, payload: dict) -> None:
@@ -256,9 +311,13 @@ class MemoryUpdateWorker:
         await self.dispatcher.dispatch(assistant_envelope)
 
         await self._replace_discarded_answer(payload, conversation_id)
-        self._enqueue_explicit_memory(payload, conversation_id, user_id, ident["user_message_id"])
+        self._enqueue_explicit_memory(
+            payload, conversation_id, user_id, ident["user_message_id"]
+        )
 
-        logger.info(f"Ingested conversation turn into memory pipeline for {conversation_id}")
+        logger.info(
+            f"Ingested conversation turn into memory pipeline for {conversation_id}"
+        )
 
     async def stop(self) -> None:
         logger.info("Initiating graceful shutdown for MemoryUpdateWorker...")

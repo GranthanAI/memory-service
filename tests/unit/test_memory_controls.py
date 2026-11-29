@@ -52,7 +52,9 @@ class FakeCassandra:
         return set(self.tombs.get(user_id, set()))
 
     def get_facts(self, user_id, category):
-        return [r for (u, c, _), r in self.facts.items() if u == user_id and c == category]
+        return [
+            r for (u, c, _), r in self.facts.items() if u == user_id and c == category
+        ]
 
     def get_fact(self, user_id, category, fact_id):
         return self.facts.get((user_id, category, fact_id))
@@ -76,8 +78,12 @@ class FakeMilvus:
 
     def search_facts(self, user_id, query_vector, limit=5, category=None, **_):
         self.calls.append(("search", user_id))
-        hits = [dict(r, distance=0.5) for r in self.rows.values() if r["user_id"] == user_id
-                and (category is None or r["category"] == category)]
+        hits = [
+            dict(r, distance=0.5)
+            for r in self.rows.values()
+            if r["user_id"] == user_id
+            and (category is None or r["category"] == category)
+        ]
         return hits[:limit]
 
     def list_user_facts(self, user_id, limit=500):
@@ -95,12 +101,36 @@ class FakeMilvus:
 def _seed(cass, milvus, user, statement, category="preferences"):
     fid = uuid.uuid4()
     now = datetime.now(timezone.utc)
-    cass.upsert_fact({"user_id": user, "category": category, "fact_id": fid, "conversation_id": "c1",
-                      "statement": statement, "importance": 0.8, "fact_version": 1, "embedding_version": "v1",
-                      "created_at": now, "updated_at": now})
-    milvus.insert_facts([{"fact_id": str(fid), "user_id": user, "conversation_id": "c1", "category": category,
-                          "statement": statement, "importance": 0.8, "fact_version": 1, "embedding_ver": "v1",
-                          "created_at": now.timestamp(), "vector": VEC}])
+    cass.upsert_fact(
+        {
+            "user_id": user,
+            "category": category,
+            "fact_id": fid,
+            "conversation_id": "c1",
+            "statement": statement,
+            "importance": 0.8,
+            "fact_version": 1,
+            "embedding_version": "v1",
+            "created_at": now,
+            "updated_at": now,
+        }
+    )
+    milvus.insert_facts(
+        [
+            {
+                "fact_id": str(fid),
+                "user_id": user,
+                "conversation_id": "c1",
+                "category": category,
+                "statement": statement,
+                "importance": 0.8,
+                "fact_version": 1,
+                "embedding_ver": "v1",
+                "created_at": now.timestamp(),
+                "vector": VEC,
+            }
+        ]
+    )
     return fid
 
 
@@ -110,14 +140,23 @@ def stores():
 
 
 def _incoming(statement):
-    return [{"statement": statement, "category": "preferences", "importance": 0.9, "vector": VEC}]
+    return [
+        {
+            "statement": statement,
+            "category": "preferences",
+            "importance": 0.9,
+            "vector": VEC,
+        }
+    ]
 
 
 # ---------------------------------------------------------------- hashing / controls
 
 
 def test_statement_hash_ignores_case_spacing_and_trailing_punctuation():
-    assert statement_hash("User likes  Python.") == statement_hash("  user likes python ")
+    assert statement_hash("User likes  Python.") == statement_hash(
+        "  user likes python "
+    )
     assert statement_hash("User likes Python") != statement_hash("User likes Rust")
 
 
@@ -130,7 +169,9 @@ def test_memory_defaults_on_and_fails_closed(stores):
     assert controls.is_enabled(BOB) is True
     assert controls.is_enabled("unknown_user") is False
     cass.fail_settings = True
-    assert controls.is_enabled(BOB) is False, "an unreadable setting must not silently mean ON"
+    assert (
+        controls.is_enabled(BOB) is False
+    ), "an unreadable setting must not silently mean ON"
 
 
 # ---------------------------------------------------------------- write path
@@ -140,7 +181,9 @@ def test_memory_defaults_on_and_fails_closed(stores):
 async def test_paused_memory_stores_nothing(stores):
     cass, milvus = stores
     MemoryControls(cass).set_enabled(ALICE, False)
-    stats = await LongMemoryService(cass, milvus).merge_user_facts(ALICE, "c1", _incoming("Likes tea"))
+    stats = await LongMemoryService(cass, milvus).merge_user_facts(
+        ALICE, "c1", _incoming("Likes tea")
+    )
     assert stats["inserted"] == 0 and stats["skipped"] == 1
     assert cass.facts == {} and milvus.rows == {}
 
@@ -152,14 +195,18 @@ async def test_deleted_memory_is_not_relearned_by_background_extraction(stores):
     svc = UserMemoryService(cass, milvus, AsyncMock(), MemoryControls(cass))
     svc.delete_fact(ALICE, fid, "preferences")
     # a later summary produces the same statement (different case/punctuation)
-    stats = await LongMemoryService(cass, milvus).merge_user_facts(ALICE, "c2", _incoming("likes tea."))
+    stats = await LongMemoryService(cass, milvus).merge_user_facts(
+        ALICE, "c2", _incoming("likes tea.")
+    )
     assert stats["inserted"] == 0 and milvus.rows == {}
 
 
 @pytest.mark.asyncio
 async def test_unpaused_memory_still_learns(stores):
     cass, milvus = stores
-    stats = await LongMemoryService(cass, milvus).merge_user_facts(ALICE, "c1", _incoming("Likes tea"))
+    stats = await LongMemoryService(cass, milvus).merge_user_facts(
+        ALICE, "c1", _incoming("Likes tea")
+    )
     assert stats["inserted"] == 1 and len(milvus.rows) == 1
 
 
@@ -185,7 +232,12 @@ async def test_forgotten_statement_is_filtered_even_if_its_vector_survived(store
     _seed(cass, milvus, ALICE, "Likes tea")
     controls = MemoryControls(cass)
     controls.forget(ALICE, "Likes tea")  # e.g. Milvus delete did not complete
-    assert await RetrievalService(MagicMock(), milvus, controls=controls).retrieve_relevant_facts(ALICE, VEC) == []
+    assert (
+        await RetrievalService(
+            MagicMock(), milvus, controls=controls
+        ).retrieve_relevant_facts(ALICE, VEC)
+        == []
+    )
 
 
 # ---------------------------------------------------------------- extraction
@@ -199,9 +251,18 @@ async def test_fact_worker_skips_the_llm_call_when_memory_is_off(stores):
     worker = FactWorker.__new__(FactWorker)
     worker.controls = MemoryControls(cass)
     worker.llm_service = MagicMock()
-    worker.llm_service.extract_facts = AsyncMock(return_value=SimpleNamespace(
-        facts=[SimpleNamespace(category="preferences", importance=0.8, statement="Likes tea")]))
-    assert await worker._extract_facts(ALICE, "c1", object()) == ["preferences:0.8:Likes tea"]
+    worker.llm_service.extract_facts = AsyncMock(
+        return_value=SimpleNamespace(
+            facts=[
+                SimpleNamespace(
+                    category="preferences", importance=0.8, statement="Likes tea"
+                )
+            ]
+        )
+    )
+    assert await worker._extract_facts(ALICE, "c1", object()) == [
+        "preferences:0.8:Likes tea"
+    ]
     worker.controls.set_enabled(ALICE, False)
     worker.llm_service.extract_facts.reset_mock()
     assert await worker._extract_facts(ALICE, "c1", object()) == []
@@ -246,7 +307,10 @@ async def test_edit_reembeds_keeps_id_and_forgets_old_wording(stores):
     svc = UserMemoryService(cass, milvus, emb, MemoryControls(cass))
     out = await svc.update_fact(ALICE, fid, "preferences", "Lives in Mumbai")
     assert out["id"] == str(fid) and out["statement"] == "Lives in Mumbai"
-    assert milvus.rows[str(fid)]["statement"] == "Lives in Mumbai" and milvus.rows[str(fid)]["fact_version"] == 2
+    assert (
+        milvus.rows[str(fid)]["statement"] == "Lives in Mumbai"
+        and milvus.rows[str(fid)]["fact_version"] == 2
+    )
     assert cass.facts[(ALICE, "preferences", fid)]["statement"] == "Lives in Mumbai"
     assert statement_hash("Lives in Pune") in cass.tombs[ALICE]
     emb.generate_embedding.assert_awaited_once_with("Lives in Mumbai")
@@ -273,12 +337,20 @@ async def test_context_for_someone_elses_conversation_is_empty():
     retrieval = MagicMock()
     retrieval.get_or_hydrate_snapshot = AsyncMock(return_value={"user_id": BOB})
     retrieval.get_or_hydrate_summary = AsyncMock(return_value="Bob's private summary")
-    retrieval.get_or_hydrate_recent_messages = AsyncMock(return_value=[{"content": "bob secret"}])
-    retrieval.retrieve_relevant_facts = AsyncMock(return_value=[{"statement": "bob fact"}])
+    retrieval.get_or_hydrate_recent_messages = AsyncMock(
+        return_value=[{"content": "bob secret"}]
+    )
+    retrieval.retrieve_relevant_facts = AsyncMock(
+        return_value=[{"statement": "bob fact"}]
+    )
     builder = ContextBuilder(retrieval, MagicMock())
     builder.get_parent_summaries = AsyncMock(return_value=([], True))
     ctx = await builder.build_context(ALICE, "bobs-conversation", query_vector=VEC)
-    assert ctx["current_summary"] == "" and ctx["short_term_messages"] == [] and ctx["relevant_facts"] == []
+    assert (
+        ctx["current_summary"] == ""
+        and ctx["short_term_messages"] == []
+        and ctx["relevant_facts"] == []
+    )
     assert ctx["metadata"]["denied"] is True
 
 
@@ -291,17 +363,29 @@ def _b64(data: bytes) -> str:
 
 def _token(sub=ALICE, exp_in=300, iss=None, alg="HS256", secret=None, drop=()):
     header = {"alg": alg, "typ": "JWT"}
-    payload = {"sub": sub, "exp": int(time.time()) + exp_in, "iss": iss or settings.USER_JWT_ISSUER}
+    payload = {
+        "sub": sub,
+        "exp": int(time.time()) + exp_in,
+        "iss": iss or settings.USER_JWT_ISSUER,
+    }
     for k in drop:
         payload.pop(k, None)
-    signing = f"{_b64(json.dumps(header).encode())}.{_b64(json.dumps(payload).encode())}"
-    sig = hmac.new((secret or settings.USER_JWT_SECRET_KEY).encode(), signing.encode(), hashlib.sha256).digest()
+    signing = (
+        f"{_b64(json.dumps(header).encode())}.{_b64(json.dumps(payload).encode())}"
+    )
+    sig = hmac.new(
+        (secret or settings.USER_JWT_SECRET_KEY).encode(),
+        signing.encode(),
+        hashlib.sha256,
+    ).digest()
     return f"{signing}.{_b64(sig)}"
 
 
 @pytest.fixture
 def user_secret(monkeypatch):
-    monkeypatch.setattr(settings, "USER_JWT_SECRET_KEY", "test-user-secret-key-for-unit-tests")
+    monkeypatch.setattr(
+        settings, "USER_JWT_SECRET_KEY", "test-user-secret-key-for-unit-tests"
+    )
 
 
 def test_token_verification_is_strict(user_secret):
@@ -328,14 +412,22 @@ def api(stores, user_secret):
     app = FastAPI()
     app.include_router(router)
     app.state.container = SimpleNamespace(
-        user_memory_service=UserMemoryService(cass, milvus, AsyncMock(), MemoryControls(cass)))
+        user_memory_service=UserMemoryService(
+            cass, milvus, AsyncMock(), MemoryControls(cass)
+        )
+    )
     return TestClient(app), cass, milvus
 
 
 def test_api_requires_a_valid_user_token(api):
     client, _, _ = api
     assert client.get("/memory/facts").status_code == 401
-    assert client.get("/memory/facts", headers={"Authorization": f"Bearer {_token(exp_in=-1)}"}).status_code == 401
+    assert (
+        client.get(
+            "/memory/facts", headers={"Authorization": f"Bearer {_token(exp_in=-1)}"}
+        ).status_code
+        == 401
+    )
 
 
 def test_api_uses_only_the_token_subject(api):
@@ -344,9 +436,16 @@ def test_api_uses_only_the_token_subject(api):
     bob_fid = _seed(cass, milvus, BOB, "Bob fact")
     ha = {"Authorization": f"Bearer {_token(ALICE)}"}
     listed = client.get("/memory/facts", headers=ha).json()
-    assert [f["statement"] for f in listed["items"]] == ["Alice fact"] and listed["memory_enabled"] is True
+    assert [f["statement"] for f in listed["items"]] == ["Alice fact"] and listed[
+        "memory_enabled"
+    ] is True
     # Alice cannot delete Bob's memory, even knowing its id and category
-    assert client.delete(f"/memory/facts/{bob_fid}", params={"category": "preferences"}, headers=ha).status_code == 404
+    assert (
+        client.delete(
+            f"/memory/facts/{bob_fid}", params={"category": "preferences"}, headers=ha
+        ).status_code
+        == 404
+    )
     assert str(bob_fid) in milvus.rows
 
 
@@ -354,7 +453,11 @@ def test_api_pause_and_clear(api):
     client, cass, milvus = api
     _seed(cass, milvus, ALICE, "Alice fact")
     ha = {"Authorization": f"Bearer {_token(ALICE)}"}
-    assert client.put("/memory/settings", json={"memory_enabled": False}, headers=ha).json() == {"memory_enabled": False}
-    assert client.get("/memory/settings", headers=ha).json() == {"memory_enabled": False}
+    assert client.put(
+        "/memory/settings", json={"memory_enabled": False}, headers=ha
+    ).json() == {"memory_enabled": False}
+    assert client.get("/memory/settings", headers=ha).json() == {
+        "memory_enabled": False
+    }
     assert client.delete("/memory/facts", headers=ha).json() == {"deleted": 1}
     assert client.get("/memory/facts", headers=ha).json()["items"] == []

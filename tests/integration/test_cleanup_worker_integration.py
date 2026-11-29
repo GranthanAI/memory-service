@@ -14,21 +14,23 @@ Test isolation: All test data is scoped to unique job_ids. Tables are
 cleaned up in teardown to avoid polluting other integration tests.
 """
 
-import uuid
-import json
-import pytest
 import asyncio
-from datetime import datetime, timezone, timedelta
+import json
+import uuid
+from datetime import datetime, timedelta, timezone
 
+import pytest
+
+from app.core.config import settings
 from app.db.cassandra import get_session
 from app.workers.cleanup_worker import CleanupWorker
-from app.core.config import settings
 
 
 @pytest.fixture(scope="module")
 def session():
     """Module-scoped real Cassandra session."""
     from app.db.cassandra import connect_cassandra
+
     connect_cassandra()
     s = get_session()
     yield s
@@ -40,7 +42,9 @@ def worker(session):
     return CleanupWorker(session)
 
 
-def insert_outbox_job(session, job_id, status: str, created_at: datetime, claimed_at: datetime = None):
+def insert_outbox_job(
+    session, job_id, status: str, created_at: datetime, claimed_at: datetime = None
+):
     """Helper: insert a row into outbox_jobs in a given status."""
     session.execute(
         """
@@ -70,7 +74,9 @@ def insert_outbox_job(session, job_id, status: str, created_at: datetime, claime
         )
 
 
-def insert_processing_index(session, job_id, created_at: datetime, claimed_at: datetime, claimed_date: str):
+def insert_processing_index(
+    session, job_id, created_at: datetime, claimed_at: datetime, claimed_date: str
+):
     """Helper: insert a row into outbox_processing_index."""
     session.execute(
         """
@@ -100,7 +106,9 @@ def index_row_exists(session, claimed_date: str, claimed_at: datetime, job_id) -
     return rows.one() is not None
 
 
-def cleanup_job(session, job_id, created_at: datetime, claimed_at: datetime, claimed_date: str):
+def cleanup_job(
+    session, job_id, created_at: datetime, claimed_at: datetime, claimed_date: str
+):
     """Helper: remove test rows from both tables."""
     for status in ("PENDING", "PROCESSING"):
         session.execute(
@@ -133,7 +141,9 @@ async def test_cleanup_worker_reclaims_stale_processing_row(session, worker):
         insert_processing_index(session, job_id, created_at, claimed_at, claimed_date)
 
         # Verify setup
-        assert get_outbox_job_status(session, "PROCESSING", created_at, job_id) is not None
+        assert (
+            get_outbox_job_status(session, "PROCESSING", created_at, job_id) is not None
+        )
         assert index_row_exists(session, claimed_date, claimed_at, job_id)
 
         # Run the reaper sweep
@@ -141,7 +151,9 @@ async def test_cleanup_worker_reclaims_stale_processing_row(session, worker):
         assert reclaimed >= 1
 
         # Verify PROCESSING row is gone
-        processing_row = get_outbox_job_status(session, "PROCESSING", created_at, job_id)
+        processing_row = get_outbox_job_status(
+            session, "PROCESSING", created_at, job_id
+        )
         assert processing_row is None, "PROCESSING row should have been reclaimed"
 
         # Verify PENDING row exists now
@@ -149,8 +161,9 @@ async def test_cleanup_worker_reclaims_stale_processing_row(session, worker):
         assert pending_row is not None, "Row should have been reset to PENDING"
 
         # Verify index row is deleted
-        assert not index_row_exists(session, claimed_date, claimed_at, job_id), \
-            "Index row should be deleted after reclaim"
+        assert not index_row_exists(
+            session, claimed_date, claimed_at, job_id
+        ), "Index row should be deleted after reclaim"
 
     finally:
         cleanup_job(session, job_id, created_at, claimed_at, claimed_date)
@@ -175,10 +188,15 @@ async def test_cleanup_worker_does_not_reclaim_fresh_processing_row(session, wor
         await worker._sweep_stale_jobs()
 
         # Row should still be PROCESSING (not yet stale)
-        processing_row = get_outbox_job_status(session, "PROCESSING", created_at, job_id)
-        assert processing_row is not None, "Fresh PROCESSING row should not be reclaimed"
-        assert index_row_exists(session, claimed_date, claimed_at, job_id), \
-            "Index row should still exist for fresh PROCESSING job"
+        processing_row = get_outbox_job_status(
+            session, "PROCESSING", created_at, job_id
+        )
+        assert (
+            processing_row is not None
+        ), "Fresh PROCESSING row should not be reclaimed"
+        assert index_row_exists(
+            session, claimed_date, claimed_at, job_id
+        ), "Index row should still exist for fresh PROCESSING job"
 
     finally:
         cleanup_job(session, job_id, created_at, claimed_at, claimed_date)

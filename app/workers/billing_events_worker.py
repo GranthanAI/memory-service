@@ -22,11 +22,17 @@ logger = logging.getLogger("memory_service.workers.billing_events_worker")
 
 
 class BillingEventsWorker:
-    def __init__(self, entitlements, processed_event_repo, user_deleter=None,
-                 bootstrap_servers: str = settings.KAFKA_BOOTSTRAP_SERVERS, group_id: str = "billing-events-worker-group"):
+    def __init__(
+        self,
+        entitlements,
+        processed_event_repo,
+        user_deleter=None,
+        bootstrap_servers: str = settings.KAFKA_BOOTSTRAP_SERVERS,
+        group_id: str = "billing-events-worker-group",
+    ):
         self.entitlements = entitlements
         self.processed = processed_event_repo
-        self.user_deleter = user_deleter          # UserDeletionService (P8c)
+        self.user_deleter = user_deleter  # UserDeletionService (P8c)
         self.bootstrap_servers = bootstrap_servers
         self.group_id = group_id
         self._consumer = None
@@ -35,9 +41,13 @@ class BillingEventsWorker:
 
     async def handle(self, topic: str, payload: dict) -> str:
         """One decoded event. Returns what happened (for tests and logs); raises when the effect failed (nothing recorded)."""
-        event_id, user_id = str(payload.get("event_id") or ""), str(payload.get("user_id") or "")
+        event_id, user_id = str(payload.get("event_id") or ""), str(
+            payload.get("user_id") or ""
+        )
         if not event_id or not user_id:
-            logger.warning("billing event without event_id or user_id on %s: ignored", topic)
+            logger.warning(
+                "billing event without event_id or user_id on %s: ignored", topic
+            )
             return "ignored"
         if self.processed.is_event_processed(event_id):
             return "duplicate"
@@ -51,16 +61,23 @@ class BillingEventsWorker:
             outcome = "user_deleted"
         else:
             return "ignored"
-        self.processed.register_event(event_id, user_id)      # only after the effect: a crash in between just repeats it
+        self.processed.register_event(
+            event_id, user_id
+        )  # only after the effect: a crash in between just repeats it
         return outcome
 
     async def start(self) -> None:
         topics = (settings.ENTITLEMENTS_CHANGED_TOPIC, settings.USER_DELETED_TOPIC)
         logger.info(f"Starting BillingEventsWorker on {topics}")
         self._consumer = AIOKafkaConsumer(
-            *topics, bootstrap_servers=self.bootstrap_servers, group_id=self.group_id, enable_auto_commit=False,
-            auto_offset_reset="earliest", session_timeout_ms=settings.KAFKA_SESSION_TIMEOUT_MS,
-            max_poll_interval_ms=settings.KAFKA_MAX_POLL_INTERVAL_MS)
+            *topics,
+            bootstrap_servers=self.bootstrap_servers,
+            group_id=self.group_id,
+            enable_auto_commit=False,
+            auto_offset_reset="earliest",
+            session_timeout_ms=settings.KAFKA_SESSION_TIMEOUT_MS,
+            max_poll_interval_ms=settings.KAFKA_MAX_POLL_INTERVAL_MS,
+        )
         await self._consumer.start()
         self.is_running = True
         self._task = asyncio.create_task(self._loop())
@@ -76,15 +93,19 @@ class BillingEventsWorker:
                             if not isinstance(payload, dict):
                                 raise ValueError("not an object")
                         except Exception:  # noqa: BLE001
-                            logger.warning("unparseable billing event on %s skipped", tp.topic)
+                            logger.warning(
+                                "unparseable billing event on %s skipped", tp.topic
+                            )
                             continue
                         try:
                             await self.handle(tp.topic, payload)
                         except Exception as e:  # noqa: BLE001
-                            logger.error(f"billing event on {tp.topic} failed ({type(e).__name__}: {e}); rewinding to retry")
+                            logger.error(
+                                f"billing event on {tp.topic} failed ({type(e).__name__}: {e}); rewinding to retry"
+                            )
                             self._consumer.seek(tp, msg.offset)
                             await asyncio.sleep(2.0)
-                            break                                   # nothing after a failed message is committed
+                            break  # nothing after a failed message is committed
                     await self._consumer.commit()
             except asyncio.CancelledError:
                 break

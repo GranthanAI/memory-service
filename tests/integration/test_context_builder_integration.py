@@ -7,20 +7,21 @@ Verifies real Cassandra reads, Redis hot cache hydration, and concurrent assembl
 
 import asyncio
 import uuid
-import pytest
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
+from app.clients.graph_client import GraphClient
 from app.db.cassandra import get_session
 from app.db.redis import get_redis_client
-from app.db.session import initialize_db_sessions, close_db_sessions
+from app.db.session import close_db_sessions, initialize_db_sessions
 from app.repositories.cassandra_repository import CassandraRepository
-from app.repositories.redis_repository import RedisRepository
 from app.repositories.memory_repository import MemoryRepository
 from app.repositories.milvus_repository import MilvusRepository
-from app.clients.graph_client import GraphClient
-from app.services.retrieval_service import RetrievalService
+from app.repositories.redis_repository import RedisRepository
 from app.services.context_builder import ContextBuilder
+from app.services.retrieval_service import RetrievalService
 
 
 def run_async(coro):
@@ -48,30 +49,52 @@ def clean_databases():
     redis = get_redis_client()
     conversation_id = "test-integration-context-builder"
     user_id = "user-integration-context"
-    
+
     # Clean Cassandra
-    session.execute("DELETE FROM conversation_snapshots WHERE conversation_id = %s", (conversation_id,))
-    session.execute("DELETE FROM conversation_summaries WHERE conversation_id = %s", (conversation_id,))
-    session.execute("DELETE FROM conversation_recent_messages WHERE conversation_id = %s", (conversation_id,))
-    
+    session.execute(
+        "DELETE FROM conversation_snapshots WHERE conversation_id = %s",
+        (conversation_id,),
+    )
+    session.execute(
+        "DELETE FROM conversation_summaries WHERE conversation_id = %s",
+        (conversation_id,),
+    )
+    session.execute(
+        "DELETE FROM conversation_recent_messages WHERE conversation_id = %s",
+        (conversation_id,),
+    )
+
     # Clean Redis
-    run_async(redis.delete(
-        f"snapshot:{conversation_id}",
-        f"summary:{conversation_id}",
-        f"recent:{conversation_id}"
-    ))
-    
+    run_async(
+        redis.delete(
+            f"snapshot:{conversation_id}",
+            f"summary:{conversation_id}",
+            f"recent:{conversation_id}",
+        )
+    )
+
     yield conversation_id, user_id
-    
+
     # Post-clean
-    session.execute("DELETE FROM conversation_snapshots WHERE conversation_id = %s", (conversation_id,))
-    session.execute("DELETE FROM conversation_summaries WHERE conversation_id = %s", (conversation_id,))
-    session.execute("DELETE FROM conversation_recent_messages WHERE conversation_id = %s", (conversation_id,))
-    run_async(redis.delete(
-        f"snapshot:{conversation_id}",
-        f"summary:{conversation_id}",
-        f"recent:{conversation_id}"
-    ))
+    session.execute(
+        "DELETE FROM conversation_snapshots WHERE conversation_id = %s",
+        (conversation_id,),
+    )
+    session.execute(
+        "DELETE FROM conversation_summaries WHERE conversation_id = %s",
+        (conversation_id,),
+    )
+    session.execute(
+        "DELETE FROM conversation_recent_messages WHERE conversation_id = %s",
+        (conversation_id,),
+    )
+    run_async(
+        redis.delete(
+            f"snapshot:{conversation_id}",
+            f"summary:{conversation_id}",
+            f"recent:{conversation_id}",
+        )
+    )
 
 
 def test_context_builder_read_through_hydration_integration(clean_databases):
@@ -98,7 +121,7 @@ def test_context_builder_read_through_hydration_integration(clean_databases):
         "fact_version": 1,
         "snapshot_version": 1,
         "last_summary_msg_id": "msg-2",
-        "updated_at": datetime.now(timezone.utc)
+        "updated_at": datetime.now(timezone.utc),
     }
     cassandra_repo.upsert_snapshot(snapshot)
 
@@ -108,33 +131,41 @@ def test_context_builder_read_through_hydration_integration(clean_databases):
         "summary_version": 1,
         "model_name": "mock-gpt",
         "model_version": "v1.0.0",
-        "generated_at": datetime.now(timezone.utc)
+        "generated_at": datetime.now(timezone.utc),
     }
     cassandra_repo.upsert_summary(summary)
 
     msg_id = str(uuid.uuid4())
-    cassandra_repo.append_recent_message(conversation_id, {
-        "message_id": msg_id,
-        "role": "user",
-        "content": "I like dark roast coffee.",
-        "created_at": datetime.now(timezone.utc)
-    })
+    cassandra_repo.append_recent_message(
+        conversation_id,
+        {
+            "message_id": msg_id,
+            "role": "user",
+            "content": "I like dark roast coffee.",
+            "created_at": datetime.now(timezone.utc),
+        },
+    )
 
     # 2. Instantiate services
     retrieval_service = RetrievalService(memory_repo, milvus_repo)
     mock_graph_client = MagicMock(spec=GraphClient)
-    mock_graph_client.get_ancestors = AsyncMock(return_value=[
-        {"conversation_id": "conv-parent-old", "summary": "Old coffee details"}
-    ])
+    mock_graph_client.get_ancestors = AsyncMock(
+        return_value=[
+            {"conversation_id": "conv-parent-old", "summary": "Old coffee details"}
+        ]
+    )
 
     builder = ContextBuilder(retrieval_service, mock_graph_client)
 
     # 3. First call: Cache miss -> Read from Cassandra and hydrate Redis
     context_first = run_async(builder.build_context(user_id, conversation_id))
-    
+
     assert context_first["current_summary"] == "Conversation has just started."
     assert len(context_first["short_term_messages"]) == 1
-    assert context_first["short_term_messages"][0]["content"] == "I like dark roast coffee."
+    assert (
+        context_first["short_term_messages"][0]["content"]
+        == "I like dark roast coffee."
+    )
     assert len(context_first["parent_summaries"]) == 1
     assert context_first["parent_summaries"][0]["summary"] == "Old coffee details"
 
@@ -152,7 +183,12 @@ def test_context_builder_read_through_hydration_integration(clean_databases):
 
     # 4. Second call: Cache hit -> Loads directly from Redis
     # Let's delete from Cassandra to confirm it reads from cache
-    cassandra_session.execute("DELETE FROM conversation_summaries WHERE conversation_id = %s", (conversation_id,))
-    
+    cassandra_session.execute(
+        "DELETE FROM conversation_summaries WHERE conversation_id = %s",
+        (conversation_id,),
+    )
+
     context_second = run_async(builder.build_context(user_id, conversation_id))
-    assert context_second["current_summary"] == "Conversation has just started."  # Loaded from Redis!
+    assert (
+        context_second["current_summary"] == "Conversation has just started."
+    )  # Loaded from Redis!

@@ -14,15 +14,15 @@ import pytest
 from app.core.config import settings
 from app.db.cassandra import get_session
 from app.db.redis import get_redis_client
+from app.managers.llm_manager import LLMManager
 from app.models.memory import MemoryState
+from app.providers.mock_provider import MockLLMProvider
 from app.repositories.cassandra_repository import CassandraRepository
 from app.repositories.memory_repository import MemoryRepository
 from app.repositories.redis_repository import RedisRepository
+from app.services.llm_service import LLMService as InternalLLMService
 from app.services.snapshot_service import SnapshotService
 from app.services.summary_service import SummaryService
-from app.providers.mock_provider import MockLLMProvider
-from app.managers.llm_manager import LLMManager
-from app.services.llm_service import LLMService as InternalLLMService
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def clean_databases():
     """Seeds databases before each test and cleans them up after."""
     session = get_session()
     redis_client = get_redis_client()
-    
+
     conversation_id = "test-conv-999"
     user_id = "test-user-999"
 
@@ -47,6 +47,7 @@ def clean_databases():
         )
         # Clean Redis
         import asyncio
+
         loop = asyncio.get_event_loop()
         loop.run_until_complete(redis_client.delete(f"snapshot:{conversation_id}"))
         loop.run_until_complete(redis_client.delete(f"summary:{conversation_id}"))
@@ -58,6 +59,7 @@ def clean_databases():
 
 class CustomMockProvider(MockLLMProvider):
     """Custom mock provider returning a specific summary text."""
+
     async def generate(self, messages, system_prompt=None):
         return "Mocked incremental summary response."
 
@@ -93,7 +95,7 @@ async def test_summary_service_incremental_algorithm_integration(clean_databases
         "fact_version": 0,
         "snapshot_version": 2,
         "last_summary_msg_id": "msg-old",
-        "updated_at": datetime.now(timezone.utc)
+        "updated_at": datetime.now(timezone.utc),
     }
     cassandra_repo.upsert_snapshot(snapshot)
 
@@ -104,7 +106,7 @@ async def test_summary_service_incremental_algorithm_integration(clean_databases
         "summary_version": 1,
         "model_name": "test-summary-model",
         "model_version": "v1.0.0",
-        "generated_at": datetime.now(timezone.utc) - timedelta(hours=1)
+        "generated_at": datetime.now(timezone.utc) - timedelta(hours=1),
     }
     cassandra_repo.upsert_summary(prev_summary_record)
 
@@ -114,20 +116,22 @@ async def test_summary_service_incremental_algorithm_integration(clean_databases
         "message_id": "msg-new-1",
         "role": "user",
         "content": "What is the capital of France?",
-        "created_at": datetime.now(timezone.utc) - timedelta(seconds=10)
+        "created_at": datetime.now(timezone.utc) - timedelta(seconds=10),
     }
     msg2 = {
         "message_id": "msg-new-2",
         "role": "assistant",
         "content": "The capital of France is Paris.",
-        "created_at": datetime.now(timezone.utc) - timedelta(seconds=5)
+        "created_at": datetime.now(timezone.utc) - timedelta(seconds=5),
     }
     cassandra_repo.append_recent_message(conversation_id, msg1)
     cassandra_repo.append_recent_message(conversation_id, msg2)
 
     # Pre-populate Redis hot cache for the snapshot to verify invalidation deletes it
     await redis_repo.set_snapshot(snapshot)
-    await redis_repo.set_summary(conversation_id, "Conversation started with general greetings.")
+    await redis_repo.set_summary(
+        conversation_id, "Conversation started with general greetings."
+    )
 
     # 3. Invoke process_incremental_summary
     updated_snap = await service.process_incremental_summary(conversation_id)

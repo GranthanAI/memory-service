@@ -7,11 +7,12 @@ Uses real Cassandra connections to verify all DML functions and LWT operations.
 
 import asyncio
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
-from app.db.session import initialize_db_sessions, close_db_sessions
 from app.db.cassandra import get_session
+from app.db.session import close_db_sessions, initialize_db_sessions
 from app.repositories.cassandra_repository import CassandraRepository
 
 
@@ -40,7 +41,7 @@ def clean_tables():
         "user_facts",
         "outbox_jobs",
         "outbox_processing_index",
-        "retry_jobs"
+        "retry_jobs",
     ]
     for t in tables:
         session.execute(f"TRUNCATE {t}")
@@ -62,7 +63,7 @@ def test_snapshot_lifecycle(clean_tables):
         "fact_version": 2,
         "snapshot_version": 3,
         "last_summary_msg_id": "msg-9",
-        "updated_at": datetime.now(timezone.utc)
+        "updated_at": datetime.now(timezone.utc),
     }
 
     # 1. Verify None on missing snapshot
@@ -90,7 +91,7 @@ def test_summary_lifecycle(clean_tables):
         "summary_version": 4,
         "model_name": "gpt-4",
         "model_version": "v1",
-        "generated_at": datetime.now(timezone.utc)
+        "generated_at": datetime.now(timezone.utc),
     }
 
     assert repo.get_summary(conv_id) is None
@@ -114,19 +115,19 @@ def test_recent_messages_sliding_window(clean_tables):
         "message_id": "msg-1",
         "role": "user",
         "content": "First message",
-        "created_at": base_time - timedelta(minutes=2)
+        "created_at": base_time - timedelta(minutes=2),
     }
     msg2 = {
         "message_id": "msg-2",
         "role": "assistant",
         "content": "Second message",
-        "created_at": base_time - timedelta(minutes=1)
+        "created_at": base_time - timedelta(minutes=1),
     }
     msg3 = {
         "message_id": "msg-3",
         "role": "user",
         "content": "Third message",
-        "created_at": base_time
+        "created_at": base_time,
     }
 
     # Append out of order in test to ensure database query handles DESC clustering sort
@@ -166,7 +167,7 @@ def test_user_facts_lifecycle(clean_tables):
         "fact_version": 1,
         "embedding_version": "v1.0",
         "created_at": datetime.now(timezone.utc),
-        "updated_at": datetime.now(timezone.utc)
+        "updated_at": datetime.now(timezone.utc),
     }
 
     assert len(repo.get_facts(user_id, category)) == 0
@@ -198,7 +199,7 @@ def test_outbox_claiming_atomic_lwt(clean_tables):
         "topic": "test.topic",
         "conversation_id": conv_id,
         "payload": '{"foo": "bar"}',
-        "created_at": created_at
+        "created_at": created_at,
     }
 
     # 1. Insert and verify it is pending
@@ -247,13 +248,15 @@ def test_retry_claiming_atomic_lwt(clean_tables):
         "payload": "payload",
         "retry_count": 0,
         "max_retry": 5,
-        "last_error": None
+        "last_error": None,
     }
 
     repo.insert_retry_job(job)
 
     # 1. Get due retries
-    due_jobs = repo.get_pending_retry_jobs(datetime.now(timezone.utc) + timedelta(seconds=10))
+    due_jobs = repo.get_pending_retry_jobs(
+        datetime.now(timezone.utc) + timedelta(seconds=10)
+    )
     assert len(due_jobs) == 1
     assert due_jobs[0]["job_id"] == job_id
 

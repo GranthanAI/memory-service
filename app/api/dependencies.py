@@ -14,10 +14,10 @@ from typing import AsyncGenerator
 
 from fastapi import Request
 
-from app.services.context_builder import ContextBuilder
-from app.services.llm_service import LLMService
 from app.db.cassandra import get_session
 from app.db.redis import get_redis_client
+from app.services.context_builder import ContextBuilder
+from app.services.llm_service import LLMService
 
 logger = logging.getLogger("memory_service.api.dependencies")
 
@@ -37,9 +37,6 @@ def get_context_builder(request: Request) -> ContextBuilder:
     """
     container = get_container(request)
     return container.context_builder
-
-
-
 
 
 def get_cassandra_health_session(request: Request):
@@ -64,4 +61,3 @@ def get_llm_service(request: Request) -> LLMService:
     """
     container = get_container(request)
     return container.llm_service
-

@@ -10,15 +10,16 @@ import json
 import logging
 import uuid
 from datetime import datetime, timezone
+
 from aiokafka import AIOKafkaConsumer
 
 from app.core.config import settings
+from app.core.logging import clear_log_context, set_log_context
 from app.models.memory import MemoryState
 from app.repositories.cassandra_repository import CassandraRepository
 from app.services.memory_service import MemoryService
 from app.services.summary_service import SummaryService
 from app.services.usage_metering import metered_job
-from app.core.logging import set_log_context, clear_log_context
 
 logger = logging.getLogger("memory_service.workers.summary_worker")
 
@@ -35,7 +36,7 @@ class SummaryWorker:
         memory_service: MemoryService,
         summary_service: SummaryService,
         bootstrap_servers: str = settings.KAFKA_BOOTSTRAP_SERVERS,
-        group_id: str = "summary-worker-group"
+        group_id: str = "summary-worker-group",
     ):
         self.session = cassandra_session
         self.memory_service = memory_service
@@ -57,7 +58,7 @@ class SummaryWorker:
                 group_id=self.group_id,
                 enable_auto_commit=False,
                 session_timeout_ms=settings.KAFKA_SESSION_TIMEOUT_MS,
-                max_poll_interval_ms=settings.KAFKA_MAX_POLL_INTERVAL_MS
+                max_poll_interval_ms=settings.KAFKA_MAX_POLL_INTERVAL_MS,
             )
             await self._consumer.start()
             self.is_running = True
@@ -89,18 +90,34 @@ class SummaryWorker:
                             set_log_context(
                                 trace_id=trace_id,
                                 conversation_id=conversation_id,
-                                summary_version=version
+                                summary_version=version,
                             )
 
-                            logger.info(f"Processing summary request for conversation: {conversation_id}")
+                            logger.info(
+                                f"Processing summary request for conversation: {conversation_id}"
+                            )
                             # One metered job per request: a bounded (branch) summary, a compaction (pressure / idle / stale read) or a plain summary.
-                            feature = ("memory.branch_summary" if payload.get("upto_message_id")
-                                       else "memory.compaction" if payload.get("reason") in ("pressure", "idle", "stale_read")
-                                       else "memory.summary")
-                            job_key = f"{feature}:{tp.topic}:{tp.partition}:{msg.offset}"
+                            feature = (
+                                "memory.branch_summary"
+                                if payload.get("upto_message_id")
+                                else (
+                                    "memory.compaction"
+                                    if payload.get("reason")
+                                    in ("pressure", "idle", "stale_read")
+                                    else "memory.summary"
+                                )
+                            )
+                            job_key = (
+                                f"{feature}:{tp.topic}:{tp.partition}:{msg.offset}"
+                            )
 
-                            async with metered_job(feature, job_key, user_id, conversation_id,
-                                                   payload.get("request_message_id")):
+                            async with metered_job(
+                                feature,
+                                job_key,
+                                user_id,
+                                conversation_id,
+                                payload.get("request_message_id"),
+                            ):
                                 # 1. Transition snapshot to SUMMARIZING
                                 snapshot = await self.memory_service.transition_state(
                                     conversation_id, MemoryState.SUMMARIZING
@@ -108,7 +125,11 @@ class SummaryWorker:
 
                                 # 2. Call SummaryService to execute Incremental Summarization
                                 # A branch request bounds the summary at the branch message (payload.upto_message_id).
-                                bounds = {"upto_message_id": payload["upto_message_id"]} if payload.get("upto_message_id") else {}
+                                bounds = (
+                                    {"upto_message_id": payload["upto_message_id"]}
+                                    if payload.get("upto_message_id")
+                                    else {}
+                                )
                                 updated_snap = await self.summary_service.process_incremental_summary(
                                     conversation_id, **bounds
                                 )
@@ -125,23 +146,44 @@ class SummaryWorker:
                                     "job_id": uuid.uuid4(),
                                     "topic": settings.KAFKA_FACT_TOPIC,
                                     "conversation_id": conversation_id,
-                                    "payload": json.dumps({
-                                        "conversation_id": conversation_id,
-                                        "user_id": user_id,
-                                        "version": updated_snap.get("summary_version") or version,
-                                        # the exact messages this summary job consumed (capped; newest kept)
-                                        "message_ids": list(updated_snap.get("consumed_message_ids") or [])[-120:],
-                                    **({"request_message_id": payload["request_message_id"]} if payload.get("request_message_id") else {}),
-                                    }),
-                                    "attempt_count": 0
+                                    "payload": json.dumps(
+                                        {
+                                            "conversation_id": conversation_id,
+                                            "user_id": user_id,
+                                            "version": updated_snap.get(
+                                                "summary_version"
+                                            )
+                                            or version,
+                                            # the exact messages this summary job consumed (capped; newest kept)
+                                            "message_ids": list(
+                                                updated_snap.get("consumed_message_ids")
+                                                or []
+                                            )[-120:],
+                                            **(
+                                                {
+                                                    "request_message_id": payload[
+                                                        "request_message_id"
+                                                    ]
+                                                }
+                                                if payload.get("request_message_id")
+                                                else {}
+                                            ),
+                                        }
+                                    ),
+                                    "attempt_count": 0,
                                 }
                                 self.cassandra_repo.insert_outbox_job(outbox_job)
-                                from app.clients.groq_budget import MEMORY_JOBS_SUCCEEDED
+                                from app.clients.groq_budget import (
+                                    MEMORY_JOBS_SUCCEEDED,
+                                )
+
                                 MEMORY_JOBS_SUCCEEDED.labels(type="summary").inc()
 
                         except Exception as e:
                             if getattr(e, "wait_s", None) is None:
-                                logger.error(f"Error in SummaryWorker processing job: {e}")
+                                logger.error(
+                                    f"Error in SummaryWorker processing job: {e}"
+                                )
                             if payload and conversation_id != "unknown":
                                 # Handle retry/DLQ scheduling
                                 await self.memory_service.handle_failure(
@@ -151,7 +193,11 @@ class SummaryWorker:
                                     payload=payload,
                                     error_msg=str(e),
                                     attempt_count=payload.get("attempt_count", 0),
-                                    **({"defer_seconds": e.wait_s} if getattr(e, "wait_s", None) is not None else {}),
+                                    **(
+                                        {"defer_seconds": e.wait_s}
+                                        if getattr(e, "wait_s", None) is not None
+                                        else {}
+                                    ),
                                 )
                         finally:
                             clear_log_context()
@@ -175,7 +221,9 @@ class SummaryWorker:
                 await asyncio.wait_for(asyncio.shield(self._task), timeout=10.0)
                 logger.info("SummaryWorker loop exited cleanly.")
             except asyncio.TimeoutError:
-                logger.warning("Graceful shutdown timed out. Forcefully cancelling SummaryWorker loop.")
+                logger.warning(
+                    "Graceful shutdown timed out. Forcefully cancelling SummaryWorker loop."
+                )
                 self._task.cancel()
                 try:
                     await self._task
