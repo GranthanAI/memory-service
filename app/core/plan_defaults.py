@@ -18,4 +18,5 @@ FREE_LIMITS: dict[str, int] = {
     "storage_mb": 100,
     "custom_modes": 3,
     "mode_instruction_chars": 1000,
+    "think_longer_per_day": 0,
 }
