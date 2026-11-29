@@ -147,6 +147,12 @@ class MemoryService:
             defer_job(self.cassandra_repo, job_type, payload, defer_seconds, conversation_id)
             return
 
+        from app.core.sentry import capture_consumer_error, payload_event_key
+
+        # Reported once per event: the retries and the final FAILED record of the same payload share the key.
+        capture_consumer_error(
+            RuntimeError(f"{job_type} job failed in state {failed_state}: {error_msg}"), payload_event_key(job_type, payload)
+        )
         if attempt_count < max_retries:
             # Exponential backoff retry scheduling: next_retry = now + 2^(attempt_count) seconds
             backoff_sec = 2 ** attempt_count

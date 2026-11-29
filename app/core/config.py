@@ -24,6 +24,10 @@ class SystemSettings(BaseSettings):
     APP_ENV: str = "production"
     ENVIRONMENT: str = "development"   # "production" turns on the fail-fast secret checks below
     DEBUG: bool = False
+    # Error reporting: nothing is sent without a DSN. SENTRY_ENVIRONMENT defaults to ENVIRONMENT; SENTRY_RELEASE is the git sha.
+    SENTRY_DSN: str = ""
+    SENTRY_ENVIRONMENT: str = ""
+    SENTRY_RELEASE: str = ""
     HTTP_HOST: str = "0.0.0.0"
     HTTP_PORT: int = 8000
 

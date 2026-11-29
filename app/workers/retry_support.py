@@ -11,6 +11,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
+from app.core.sentry import capture_consumer_error, payload_event_key
+
 MAX_ATTEMPTS = 5
 
 logger = logging.getLogger("memory_service.workers.retry_support")
@@ -57,6 +59,7 @@ def schedule_retry_or_park(cassandra_repo, job_type: str, payload: Optional[dict
     if getattr(exc, "wait_s", None) is not None and isinstance(payload, dict):
         body0 = payload.get("payload", payload)
         return defer_job(cassandra_repo, job_type, payload, float(exc.wait_s), str(body0.get(required_key, "unknown")) if isinstance(body0, dict) else "unknown")
+    capture_consumer_error(exc, payload_event_key(job_type, payload if payload is not None else raw))  # once per event
     error = f"{type(exc).__name__}: {exc}"[:500]
     body = payload.get("payload", payload) if isinstance(payload, dict) else None       # envelopes wrap the event payload
     decodable = isinstance(payload, dict) and bool(isinstance(body, dict) and body.get(required_key))
