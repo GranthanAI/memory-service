@@ -9,7 +9,6 @@ import logging
 from concurrent import futures
 from typing import Optional
 
-import grpc
 from grpc import aio as grpc_aio
 
 from app.clients.embedding_client import EmbeddingClient
