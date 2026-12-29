@@ -10,7 +10,9 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.core.config import settings
 from app.core.container import Container
+from app.db.keyspace import single_node_warning
 from app.db.session import close_db_sessions, initialize_db_sessions
 
 logger = logging.getLogger("memory_service.lifespan")
@@ -24,6 +26,13 @@ async def lifespan(app: FastAPI):
     and initializes the dependency injection container.
     """
     logger.info("=== Starting application bootstrap lifespans ===")
+    warning = single_node_warning(
+        settings.ENVIRONMENT,
+        settings.CASSANDRA_REPLICATION_FACTOR,
+        settings.CASSANDRA_ALLOW_SINGLE_NODE,
+    )
+    if warning:
+        logger.warning(warning)
 
     # 1. Initialize databases (Cassandra, Redis, Milvus) and run migrations
     await initialize_db_sessions()

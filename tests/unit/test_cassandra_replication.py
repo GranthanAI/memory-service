@@ -1,12 +1,20 @@
 """Keyspace replication/consistency configuration: generated CQL, production fail-fast, read/write consistency."""
 
+from unittest.mock import patch
+
 import pytest
 from cassandra import ConsistencyLevel
 from cassandra.query import SimpleStatement
 
 from app.core.config import SystemSettings as Settings
 from app.db.cassandra import ConsistencySession
-from app.db.keyspace import effective_replication_factor, keyspace_cql
+from app.db.keyspace import (
+    SINGLE_NODE_WARNING,
+    effective_replication_factor,
+    keyspace_cql,
+    single_node_warning,
+)
+from app.lifespan import lifespan
 
 STRONG = "k9Qx2mV7pLr4Zt8WyB3nHd6Fs1JcUe5A"
 PROD = dict(
@@ -151,3 +159,61 @@ def test_other_attributes_are_delegated_and_async_is_covered():
     s = ConsistencySession(raw, ConsistencyLevel.LOCAL_QUORUM)
     assert s.keyspace == "ks" and s.execute_async("SELECT 1") == "fut"
     assert raw.executed[0].consistency_level == ConsistencyLevel.LOCAL_QUORUM
+
+
+# ── one-server production (CASSANDRA_ALLOW_SINGLE_NODE) ──────────────────────
+
+ONE_NODE = dict(CASSANDRA_ALLOW_SINGLE_NODE=True, CASSANDRA_REPLICATION_FACTOR=1)
+
+
+def test_production_with_rf_1_and_the_flag_off_refuses_and_names_the_flag():
+    assert build().CASSANDRA_ALLOW_SINGLE_NODE is False
+    with pytest.raises(ValueError) as exc:
+        build(**PROD, CASSANDRA_REPLICATION_FACTOR=1)
+    assert "CASSANDRA_ALLOW_SINGLE_NODE=true" in str(exc.value)
+
+
+def test_production_with_rf_1_and_the_flag_on_starts():
+    s = build(**PROD, **ONE_NODE)
+    warning = single_node_warning(
+        s.ENVIRONMENT, s.CASSANDRA_REPLICATION_FACTOR, s.CASSANDRA_ALLOW_SINGLE_NODE
+    )
+    assert "backups are the only protection" in warning
+
+
+def test_the_flag_leaves_an_unset_rf_at_3_without_a_warning():
+    s = build(**PROD, CASSANDRA_ALLOW_SINGLE_NODE=True)
+    assert (
+        effective_replication_factor(s.CASSANDRA_REPLICATION_FACTOR, "production") == 3
+    )
+    assert single_node_warning("production", None, True) is None
+    assert single_node_warning("development", 1, True) is None
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        dict(CASSANDRA_REPLICATION_FACTOR=2),
+        dict(CASSANDRA_REPLICATION_STRATEGY="SimpleStrategy"),
+    ],
+)
+def test_the_flag_relaxes_nothing_else(over):
+    with pytest.raises(ValueError):
+        build(**PROD, **{**ONE_NODE, **over})
+
+
+def test_secret_checks_still_run_on_one_server():
+    with pytest.raises(ValueError, match="JWT_SECRET_KEY"):
+        build(**{**PROD, "JWT_SECRET_KEY": "short"}, **ONE_NODE)
+
+
+@pytest.mark.asyncio
+async def test_startup_logs_the_single_copy_warning_once(caplog):
+    with (
+        patch("app.lifespan.settings", build(**PROD, **ONE_NODE)),
+        patch("app.lifespan.initialize_db_sessions", side_effect=RuntimeError("stop")),
+    ):
+        with pytest.raises(RuntimeError, match="stop"):
+            async with lifespan(None):
+                pass
+    assert [r.message for r in caplog.records].count(SINGLE_NODE_WARNING) == 1

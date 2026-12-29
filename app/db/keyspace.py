@@ -1,6 +1,6 @@
 """Cassandra keyspace / consistency helpers. Pure functions (no settings import) so Settings can validate with them.
 
-The same logic lives in conversation-service (app/db/keyspace.py); keep the two in step.
+This file is identical in memory-service and conversation-service (app/db/keyspace.py); change both together.
 
 CLI: prints the CREATE KEYSPACE statement for the current configuration.
 """
@@ -22,6 +22,10 @@ CONSISTENCY_LEVELS = (
 )
 SERIAL_LEVELS = ("SERIAL", "LOCAL_SERIAL")
 PRODUCTION_MIN_RF = 3
+SINGLE_NODE_WARNING = (
+    "CASSANDRA_ALLOW_SINGLE_NODE is on in production with CASSANDRA_REPLICATION_FACTOR=1: "
+    "there is a single copy of the data: backups are the only protection"
+)
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -36,6 +40,16 @@ def effective_replication_factor(rf: int | None, environment: str) -> int:
     )
 
 
+def single_node_accepted(environment: str, rf: int | None, allow: bool) -> bool:
+    """One-server launch: production, explicitly opted in AND the replication factor explicitly set to 1."""
+    return allow and rf == 1 and environment.strip().lower() in PRODUCTION_ENVIRONMENTS
+
+
+def single_node_warning(environment: str, rf: int | None, allow: bool) -> str | None:
+    """The warning to log at startup when production runs on a single copy of the data, else None."""
+    return SINGLE_NODE_WARNING if single_node_accepted(environment, rf, allow) else None
+
+
 def validate_cassandra_settings(
     environment: str,
     strategy: str,
@@ -45,6 +59,7 @@ def validate_cassandra_settings(
     read_cl: str,
     write_cl: str,
     serial_cl: str,
+    allow_single_node: bool = False,
 ) -> list[str]:
     """Return a list of problems (empty = fine)."""
     problems: list[str] = []
@@ -71,11 +86,16 @@ def validate_cassandra_settings(
             problems.append(f"{name} must be one of {', '.join(allowed)}")
     if environment.strip().lower() in PRODUCTION_ENVIRONMENTS:
         eff = effective_replication_factor(rf, environment)
-        if strategy != "NetworkTopologyStrategy" or eff < PRODUCTION_MIN_RF:
+        rf_ok = eff >= PRODUCTION_MIN_RF or single_node_accepted(
+            environment, rf, allow_single_node
+        )
+        if strategy != "NetworkTopologyStrategy" or not rf_ok:
             problems.append(
                 f"production requires CASSANDRA_REPLICATION_STRATEGY=NetworkTopologyStrategy and "
                 f"CASSANDRA_REPLICATION_FACTOR>={PRODUCTION_MIN_RF} (got {strategy}, RF={eff}). "
-                "Single-node environments must set ENVIRONMENT=staging or development instead"
+                "To run production on a single server, set CASSANDRA_ALLOW_SINGLE_NODE=true and "
+                "CASSANDRA_REPLICATION_FACTOR=1. Non-production single-node environments must set "
+                "ENVIRONMENT=staging or development instead"
             )
     return problems
 
