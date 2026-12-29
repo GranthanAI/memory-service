@@ -51,3 +51,23 @@ is nothing to run twice: scale by starting more containers (the Kafka consumer g
 | `SENTRY_RELEASE` | empty | the git sha of the build |
 
 Ports: 8000 (HTTP), 50051 (memory-context gRPC). All other configuration is the `.env` settings above, passed as environment variables.
+
+## First-time setup in a container
+
+The service creates its Cassandra keyspace and tables (and runs schema migrations) and its Milvus collection itself when
+it starts, so no setup script is needed. To create the Cassandra schema on its own first (safe to re-run; `prod.env`
+holds the service's environment variables, add `--network <name>` if Cassandra is only reachable there):
+
+```bash
+docker run --rm --env-file prod.env memory-service python -c "from app.db.cassandra import connect_cassandra, disconnect_cassandra; connect_cassandra(); disconnect_cassandra()"
+```
+
+Startup validation refuses to start while a Kafka topic is missing. If the broker does not create topics by itself,
+create them on the Kafka server first (names are the `KAFKA_*_TOPIC` defaults):
+
+```bash
+for t in chat.message.created chat.response.completed memory.summary.request memory.fact.request \
+         memory.embedding.request memory.delete.request memory.dlq; do
+  kafka-topics.sh --bootstrap-server <broker>:9092 --create --if-not-exists --topic "$t"
+done
+```
