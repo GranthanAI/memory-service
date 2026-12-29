@@ -114,7 +114,10 @@ class SystemSettings(BaseSettings):
     # ─── Milvus (Vector Index) ────────────────────────────────────────────────
     MILVUS_HOST: str = "localhost"
     MILVUS_PORT: int = 19530
+    # Must equal the embedding model's dimension AND the dimension of MILVUS_COLLECTION_NAME (checked at startup). A new
+    # embedding model needs a NEW collection name; an existing collection is never dropped or recreated.
     VECTOR_DIMENSION: int = 384
+    MILVUS_COLLECTION_NAME: str = "user_memory_vectors"
     EMBEDDING_MODEL_NAME: str = "all-MiniLM-L6-v2"
     EMBEDDING_MODEL_VERSION: str = "v1.0.0"
     MILVUS_BULK_INSERT_BATCH_SIZE: int = 100  # Vectors per Milvus insert batch
@@ -179,6 +182,12 @@ class SystemSettings(BaseSettings):
     FACT_MERGE_SIMILARITY_THRESHOLD: float = (
         0.85  # Above this → supersede, below → insert new
     )
+
+    # Cosine scores are not comparable between embedding models. Per model (keyed by EMBEDDING_MODEL_NAME), JSON, e.g.
+    # {"text-embedding-3-small": {"retrieval_min": <n>, "candidate_min": <n>, "preferences": <n>}}. Keys:
+    # retrieval_min, candidate_min, stable_baseline, preferences, goals, projects, personal, interests. A key
+    # that is absent keeps the built-in value (measured on all-MiniLM-L6-v2). Empty = built-in values.
+    EMBEDDING_SIMILARITY_OVERRIDES: dict[str, dict[str, float]] = {}
 
     # ─── Internal LLM Engine ──────────────────────────────────────────────────
     LLM_PROVIDER: str = "groq"
@@ -315,6 +324,27 @@ class SystemSettings(BaseSettings):
     LLM_MAX_CONCURRENT_REQUESTS: int = 10
 
     # Singleton — import this everywhere
+
+    @model_validator(mode="after")
+    def _validate_similarity_overrides(self):
+        known = {
+            "retrieval_min",
+            "candidate_min",
+            "stable_baseline",
+            "preferences",
+            "goals",
+            "projects",
+            "personal",
+            "interests",
+        }
+        for model, values in self.EMBEDDING_SIMILARITY_OVERRIDES.items():
+            unknown = set(values) - known
+            if unknown or not all(-1.0 <= v <= 1.0 for v in values.values()):
+                raise ValueError(
+                    f"EMBEDDING_SIMILARITY_OVERRIDES[{model!r}] has unknown keys {sorted(unknown)} "
+                    "or a value outside -1..1"
+                )
+        return self
 
     @model_validator(mode="after")
     def _validate_compaction(self):

@@ -26,11 +26,10 @@ from app.repositories.cassandra_repository import CassandraRepository
 from app.repositories.milvus_repository import MilvusRepository
 from app.services import memory_policy
 from app.services.memory_controls import MemoryControls, statement_hash
+from app.services.usage_metering import metered_job
 
 logger = logging.getLogger("memory_service.services.long_memory_service")
 
-# similarity a stored memory needs to even be shown to the judge (below this it is a different topic)
-CANDIDATE_MIN_SIMILARITY = memory_policy.UPDATE_SIMILARITY
 CANDIDATE_LIMIT = 5
 
 # async (new_statement, [existing statements]) -> {"relation": same|correction|different, "index": int|None}
@@ -196,11 +195,18 @@ class LongMemoryService:
         for fact_id in vectors - set(active):
             self.milvus_repo.delete_fact(user_id, fact_id)
             stats["orphan_vectors_removed"] += 1
-        for fact_id in set(active) - vectors:
+        missing = set(active) - vectors
+        if embed is None:
+            stats["missing_vectors"] = len(missing)
+            return stats
+        job_key = f"memory.facts.reconcile:{uuid.uuid4()}"
+        async with metered_job("memory.facts", job_key, user_id):
+            await self._restore(user_id, active, missing, embed, stats)
+        return stats
+
+    async def _restore(self, user_id, active, missing, embed, stats) -> None:
+        for fact_id in missing:
             row = active[fact_id]
-            if embed is None:
-                stats["missing_vectors"] += 1
-                continue
             self.milvus_repo.insert_facts(
                 [
                     {
@@ -220,7 +226,6 @@ class LongMemoryService:
                 ]
             )
             stats["missing_vectors_restored"] += 1
-        return stats
 
     # ------------------------------------------------------------------ merge
 
@@ -317,7 +322,8 @@ class LongMemoryService:
                 h
                 for h in hits
                 if (h.get("category") in (None, category))
-                and h["distance"] >= CANDIDATE_MIN_SIMILARITY
+                # below this a stored memory is a different topic and is not even shown to the judge
+                and h["distance"] >= memory_policy.candidate_min_similarity()
             ]
             if not candidates:
                 self._insert_new(
@@ -345,7 +351,7 @@ class LongMemoryService:
                 # No judgement: only a near-identical match counts as the same memory; anything else is kept as new.
                 same_memory = candidates[0][
                     "distance"
-                ] >= memory_policy.SIMILARITY_THRESHOLDS.get(category, 0.85)
+                ] >= memory_policy.same_memory_threshold(category)
                 relation, target = ("same" if same_memory else "different"), candidates[
                     0
                 ]

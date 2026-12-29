@@ -109,38 +109,41 @@ class EmbeddingWorker:
                             )
 
                             incoming_facts = []
-                            for fact_str in facts_list:
-                                category, importance, statement = parse_fact_string(
-                                    fact_str
-                                )
-                                if not statement:
-                                    continue
+                            # One job = the facts' embeddings (billed by a remote embedding model) and the
+                            # merge, where merge_user_facts may ask the model to judge how a new fact
+                            # relates to existing ones (a paid call).
+                            async with metered_job(
+                                "memory.facts",
+                                f"memory.facts.merge:{tp.topic}:{tp.partition}:{msg.offset}",
+                                user_id,
+                                conversation_id,
+                                payload.get("request_message_id"),
+                            ):
+                                for fact_str in facts_list:
+                                    category, importance, statement = parse_fact_string(
+                                        fact_str
+                                    )
+                                    if not statement:
+                                        continue
 
-                                # Generate embedding via the abstract client
-                                vector = await self.embedding_client.generate_embedding(
-                                    statement
-                                )
+                                    # Generate embedding via the abstract client
+                                    vector = (
+                                        await self.embedding_client.generate_embedding(
+                                            statement
+                                        )
+                                    )
 
-                                incoming_facts.append(
-                                    {
-                                        "statement": statement,
-                                        "category": category,
-                                        "importance": importance,
-                                        "vector": vector,
-                                    }
-                                )
+                                    incoming_facts.append(
+                                        {
+                                            "statement": statement,
+                                            "category": category,
+                                            "importance": importance,
+                                            "vector": vector,
+                                        }
+                                    )
 
-                            # Merge facts with merge policy
-                            if incoming_facts:
-                                # merge_user_facts may ask the model to judge how a new fact relates
-                                # to existing ones (a paid call)
-                                async with metered_job(
-                                    "memory.facts",
-                                    f"memory.facts.merge:{tp.topic}:{tp.partition}:{msg.offset}",
-                                    user_id,
-                                    conversation_id,
-                                    payload.get("request_message_id"),
-                                ):
+                                # Merge facts with merge policy
+                                if incoming_facts:
                                     stats = (
                                         await self.long_memory_service.merge_user_facts(
                                             user_id=user_id,
@@ -148,9 +151,9 @@ class EmbeddingWorker:
                                             incoming_facts=incoming_facts,
                                         )
                                     )
-                                logger.info(
-                                    f"Fact merge statistics for user {user_id}: {stats}"
-                                )
+                                    logger.info(
+                                        f"Fact merge statistics for user {user_id}: {stats}"
+                                    )
 
                             # Transition snapshot to READY -> ACTIVE (side-channel jobs never entered the state machine)
                             if payload.get("reason") in ("explicit", "idle"):

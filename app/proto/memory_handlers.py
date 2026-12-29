@@ -18,6 +18,7 @@ from app.core.logging import clear_log_context, set_log_context
 from app.proto import memory_pb2, memory_pb2_grpc
 from app.services.context_builder import ContextBuilder
 from app.services.summary_service import message_key
+from app.services.usage_metering import metered_job
 from app.utils.token_counter import TokenCounter
 
 _COUNTER = TokenCounter()
@@ -183,9 +184,17 @@ class MemoryContextHandler(memory_pb2_grpc.MemoryServiceServicer):
                         )
                     except Exception:
                         pass
-                    query_vector = await self.embedding_client.generate_embedding(
-                        build_retrieval_query(request.query, recent)
-                    )
+                    # one usage.metered event per lookup, and only when the embedding model bills tokens
+                    async with metered_job(
+                        "memory.lookup",
+                        f"memory.lookup:{uuid.uuid4()}",
+                        request.user_id,
+                        request.conversation_id or None,
+                        background=True,
+                    ):
+                        query_vector = await self.embedding_client.generate_embedding(
+                            build_retrieval_query(request.query, recent)
+                        )
                 except Exception as e:
                     logger.warning(
                         f"Embedding generation failed, proceeding without semantic facts: {e}"

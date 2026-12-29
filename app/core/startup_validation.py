@@ -61,15 +61,14 @@ async def validate_startup_dependencies(container: Container) -> None:
     # ── 3. Milvus Collection & Index Validation ─────────────────────────────
     try:
         logger.info("Verifying Milvus collections & indexes...")
-        if not utility.has_collection("user_memory_vectors"):
-            raise RuntimeError("Milvus collection 'user_memory_vectors' does not exist")
+        name = settings.MILVUS_COLLECTION_NAME
+        if not utility.has_collection(name):
+            raise RuntimeError(f"Milvus collection '{name}' does not exist")
 
-        col = Collection("user_memory_vectors")
+        col = Collection(name)
         indexes = [idx.index_name for idx in col.indexes]
         if not indexes:
-            raise RuntimeError(
-                "Milvus collection 'user_memory_vectors' is missing an index"
-            )
+            raise RuntimeError(f"Milvus collection '{name}' is missing an index")
 
         logger.info(f"✓ Milvus verification OK (indexes: {indexes}).")
     except Exception as e:

@@ -21,6 +21,7 @@ memory_unmetered_calls_total and
 logged: it must be given a job context.
 """
 
+import asyncio
 import json
 import logging
 import uuid
@@ -50,6 +51,7 @@ FEATURES = (
     "memory.branch_summary",
     "memory.compaction",
     "memory.update",
+    "memory.lookup",  # the query embedding of one context request (remote embedding models only)
 )
 
 
@@ -187,6 +189,16 @@ def _enqueue(job: JobUsage) -> None:
     )
 
 
+_background: set = set()  # strong references until the writes finish
+
+
+def _enqueue_safely(job: JobUsage) -> None:
+    try:
+        _enqueue(job)
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"usage_metered_enqueue_failed for job {job.job_key}: {e}")
+
+
 @asynccontextmanager
 async def metered_job(
     feature: str,
@@ -194,8 +206,11 @@ async def metered_job(
     user_id: str,
     conversation_id: Optional[str] = None,
     request_message_id: Optional[str] = None,
+    background: bool = False,
 ):
-    """Wrap ONE job. The usage event is written in `finally`: the cost of a job that failed after
+    """`background`: write the outbox row off the request path (the insert is a blocking Cassandra LWT).
+
+    Wrap ONE job. The usage event is written in `finally`: the cost of a job that failed after
     calling the model is still
     reported. Metering must never break the job: an enqueue failure is logged."""
     job = JobUsage(
@@ -207,10 +222,14 @@ async def metered_job(
     finally:
         _current.reset(token)
         if job.calls and job.user_id != "unknown_user":
-            try:
-                _enqueue(job)
-            except Exception as e:  # noqa: BLE001
-                logger.error(f"usage_metered_enqueue_failed for job {job_key}: {e}")
+            if background:
+                task = asyncio.get_running_loop().create_task(
+                    asyncio.to_thread(_enqueue_safely, job)
+                )
+                _background.add(task)
+                task.add_done_callback(_background.discard)
+            else:
+                _enqueue_safely(job)
         elif job.calls:
             MEMORY_UNMETERED_CALLS.inc(len(job.calls))
             logger.error(

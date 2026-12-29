@@ -8,14 +8,20 @@ import abc
 import asyncio
 import logging
 import time
+from types import SimpleNamespace
 from typing import List
 
 from app.clients.llm_client import AsyncGRPCConnectionPool
 from app.core.config import settings
 from app.core.exceptions import CircuitBreakerOpenException
 from app.proto import embedding_pb2, embedding_pb2_grpc
+from app.services.usage_metering import record_call
 
 logger = logging.getLogger("memory_service.clients.embedding_client")
+
+
+class EmbeddingMismatchError(RuntimeError):
+    """The embedding service's model or dimension is not what this service is configured to store."""
 
 
 class EmbeddingClient(abc.ABC):
@@ -47,6 +53,11 @@ class GRPCEmbeddingClient(EmbeddingClient):
 
     def __init__(self, target: str, pool_size: int):
         self.pool = AsyncGRPCConnectionPool(target, pool_size)
+
+        # Tokens billed by a remote embedding provider (stays 0 with local models).
+        # system_calls: an operator job (re-embedding), not billed to any user.
+        self.tokens_used = 0
+        self.system_calls = False
 
         # Dedicated circuit breaker state (decoupled from LLMClient)
         self._state = "CLOSED"  # CLOSED | OPEN | HALF_OPEN
@@ -101,7 +112,9 @@ class GRPCEmbeddingClient(EmbeddingClient):
             response = await stub.GenerateEmbedding(
                 request, timeout=settings.GRPC_TIMEOUT_SECONDS
             )
-            return list(response.embedding)
+            vector = list(response.embedding)
+            self._check_and_meter(response, vector)
+            return vector
 
         try:
             channel = await self.pool.get_channel()
@@ -147,6 +160,32 @@ class GRPCEmbeddingClient(EmbeddingClient):
                     )
 
             raise e
+
+    def _check_and_meter(self, response, vector: List[float]) -> None:
+        """Only a provider that bills by token sets total_tokens (local models never do). Its answer is metered
+        first (it was paid for), then checked against the model and dimension the vectors are stored under.
+        """
+        if response.HasField("total_tokens") is not True:
+            return
+        tokens = int(response.total_tokens)
+        if tokens > 0:  # 0 = served from the embedding service's cache
+            self.tokens_used += tokens
+            record_call(
+                provider="openai",
+                model=response.model,
+                usage=SimpleNamespace(prompt_tokens=tokens, completion_tokens=0),
+                system=self.system_calls,
+            )
+        if response.model != settings.EMBEDDING_MODEL_NAME:
+            raise EmbeddingMismatchError(
+                f"embedding-service uses model '{response.model}' but EMBEDDING_MODEL_NAME is "
+                f"'{settings.EMBEDDING_MODEL_NAME}'"
+            )
+        if len(vector) != settings.VECTOR_DIMENSION:
+            raise EmbeddingMismatchError(
+                f"embedding-service returned {len(vector)} dimensions but VECTOR_DIMENSION is "
+                f"{settings.VECTOR_DIMENSION}"
+            )
 
 
 class MockEmbeddingClient(EmbeddingClient):

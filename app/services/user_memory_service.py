@@ -17,6 +17,7 @@ from app.core.config import settings
 from app.repositories.cassandra_repository import CassandraRepository
 from app.repositories.milvus_repository import MilvusRepository
 from app.services.memory_controls import MemoryControls
+from app.services.usage_metering import metered_job
 
 logger = logging.getLogger("memory_service.services.user_memory")
 
@@ -85,7 +86,13 @@ class UserMemoryService:
         tombstones the old wording so it is not re-learned."""
         old = self._require(user_id, fact_id, category)
         statement = statement.strip()
-        vector = await self.embeddings.generate_embedding(statement)
+        async with metered_job(
+            "memory.facts",
+            f"memory.facts.edit:{uuid.uuid4()}",
+            user_id,
+            background=True,
+        ):
+            vector = await self.embeddings.generate_embedding(statement)
         now = datetime.now(timezone.utc)
         version = int(old.get("fact_version") or 1) + 1
         if old["statement"].strip() != statement:

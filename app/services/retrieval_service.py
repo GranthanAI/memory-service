@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional
 from app.core.config import settings
 from app.repositories.memory_repository import MemoryRepository
 from app.repositories.milvus_repository import MilvusRepository
+from app.services import memory_policy
 from app.services.memory_controls import MemoryControls, statement_hash
 from app.services.ranking_service import RankingService
 
@@ -96,6 +97,13 @@ class RetrievalService:
             )
             return None
 
+    @staticmethod
+    def _baseline_similarity() -> float:
+        """The score a preference / profile fact gets in ranking instead of a measured cosine."""
+        return memory_policy.similarity(
+            "stable_baseline", STABLE_PREFERENCE_BASELINE_SIMILARITY
+        )
+
     def _stable_preferences(self, user_id: str, already: set) -> List[Dict[str, Any]]:
         """Top stored preferences that are important enough to apply to any request."""
         try:
@@ -114,7 +122,7 @@ class RetrievalService:
         stable.sort(key=lambda r: float(r.get("importance") or 0), reverse=True)
         # No topical similarity: a neutral baseline lets importance and recency decide the rank.
         return [
-            dict(r, distance=STABLE_PREFERENCE_BASELINE_SIMILARITY)
+            dict(r, distance=self._baseline_similarity())
             for r in stable[:STABLE_PREFERENCE_LIMIT]
         ]
 
@@ -143,9 +151,7 @@ class RetrievalService:
                 break
             used += size
             picked.append(
-                dict(
-                    r, distance=STABLE_PREFERENCE_BASELINE_SIMILARITY, core_profile=True
-                )
+                dict(r, distance=self._baseline_similarity(), core_profile=True)
             )
         return picked
 
@@ -264,10 +270,13 @@ class RetrievalService:
             )
             # Nearest-neighbour search always returns *something*: facts that are not actually about this
             # request are dropped so unrelated memories are not injected into the prompt.
+            min_similarity = memory_policy.similarity(
+                "retrieval_min", settings.RETRIEVAL_MIN_SIMILARITY
+            )
             hits = [
                 h
                 for h in (hits or [])
-                if float(h.get("distance") or 0.0) >= settings.RETRIEVAL_MIN_SIMILARITY
+                if float(h.get("distance") or 0.0) >= min_similarity
             ]
             # Stable preferences (how the user likes answers) apply whatever the topic, so they are
             # offered even when they are not semantically close to this question.

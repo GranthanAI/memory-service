@@ -130,10 +130,28 @@ def has_update_language(statement: str) -> bool:
     return bool(_UPDATE.search(statement or ""))
 
 
+def similarity(key: str, default: float) -> float:
+    """`default`, unless EMBEDDING_SIMILARITY_OVERRIDES sets `key` for the configured embedding model."""
+    from app.core.config import settings
+
+    overrides = settings.EMBEDDING_SIMILARITY_OVERRIDES
+    return overrides.get(settings.EMBEDDING_MODEL_NAME, {}).get(key, default)
+
+
+def same_memory_threshold(category: str) -> float:
+    return similarity(category, SIMILARITY_THRESHOLDS.get(category, 0.85))
+
+
+def candidate_min_similarity() -> float:
+    return similarity("candidate_min", UPDATE_SIMILARITY)
+
+
 def threshold_for(category: str, statement: str) -> float:
     """Similarity at which `statement` is treated as the same memory as an existing one."""
-    base = SIMILARITY_THRESHOLDS.get(category, 0.85)
-    return min(base, UPDATE_SIMILARITY) if has_update_language(statement) else base
+    base = same_memory_threshold(category)
+    if has_update_language(statement):
+        return min(base, candidate_min_similarity())
+    return base
 
 
 @dataclass(frozen=True)

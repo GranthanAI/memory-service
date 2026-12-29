@@ -22,8 +22,8 @@ class MilvusRepository:
     and deletion of conceptual memories in Milvus.
     """
 
-    def __init__(self, collection_name: str = "user_memory_vectors"):
-        self.collection_name = collection_name
+    def __init__(self, collection_name: Optional[str] = None):
+        self.collection_name = collection_name or settings.MILVUS_COLLECTION_NAME
         self.collection = None
         self.init_collection()
 
@@ -38,6 +38,7 @@ class MilvusRepository:
                     f"Milvus collection '{self.collection_name}' already exists. Loading to memory."
                 )
                 self.collection = Collection(self.collection_name)
+                self._check_dimension()
                 self.collection.load()
                 return
 
@@ -103,6 +104,20 @@ class MilvusRepository:
                 f"Failed to initialize Milvus collection '{self.collection_name}': {e}"
             )
             raise e
+
+    def _check_dimension(self) -> None:
+        """Refuses a collection built for another embedding model. It is never altered."""
+        for field in self.collection.schema.fields:
+            if field.name != "vector":
+                continue
+            dim = int(field.params["dim"])
+            if dim != settings.VECTOR_DIMENSION:
+                raise RuntimeError(
+                    f"Milvus collection '{self.collection_name}' holds {dim}-dimensional vectors but "
+                    f"VECTOR_DIMENSION={settings.VECTOR_DIMENSION}. It is left untouched: set "
+                    "MILVUS_COLLECTION_NAME to a new collection for the new embedding model (and re-embed "
+                    "with `python -m app.scripts.reembed`), or restore the old model's settings."
+                )
 
     def insert_facts(self, records: List[Dict[str, Any]]) -> List[str]:
         """
