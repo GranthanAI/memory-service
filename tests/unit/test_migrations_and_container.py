@@ -10,6 +10,10 @@ import pytest
 
 from app.core.container import Container
 from app.db.migrations import Migration, MigrationManager
+from tests.unit.test_graph_and_embedding_clients import (
+    billing_events_stub,
+    infrastructure_stubs,
+)
 
 
 class MockRow:
@@ -267,6 +271,8 @@ async def test_di_container_lifecycle():
         patch("app.core.container.get_session"),
         patch("app.core.container.get_redis_client"),
         patch("app.core.container.MilvusRepository"),
+        patch.multiple("app.core.container", **infrastructure_stubs()),
+        billing_events_stub(),
     ):
 
         # Execute container bootstrap

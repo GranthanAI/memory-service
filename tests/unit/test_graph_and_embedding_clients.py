@@ -214,6 +214,16 @@ def infrastructure_stubs() -> dict:
     return {name: stub_class() for name in names}
 
 
+def billing_events_stub():
+    """BillingEventsWorker is imported inside init_resources(), so it is patched where it is defined."""
+    instance = MagicMock()
+    instance.start, instance.stop = AsyncMock(), AsyncMock()
+    return patch(
+        "app.workers.billing_events_worker.BillingEventsWorker",
+        MagicMock(return_value=instance),
+    )
+
+
 @pytest.mark.asyncio
 async def test_container_wires_mock_embedding_client():
     """Container instantiates MockEmbeddingClient when settings.EMBEDDING_CLIENT_TYPE is 'mock'."""
@@ -225,6 +235,7 @@ async def test_container_wires_mock_embedding_client():
         patch("app.core.container.MilvusRepository"),
         patch("app.clients.embedding_client.AsyncGRPCConnectionPool") as mock_grpc_pool,
         patch.multiple("app.core.container", **infrastructure_stubs()),
+        billing_events_stub(),
         patch("app.core.container.settings") as mock_settings,
     ):
 
@@ -259,6 +270,7 @@ async def test_container_wires_grpc_embedding_client():
         patch("app.core.container.MilvusRepository"),
         patch("app.clients.embedding_client.AsyncGRPCConnectionPool") as mock_grpc_pool,
         patch.multiple("app.core.container", **infrastructure_stubs()),
+        billing_events_stub(),
         patch("app.core.container.settings") as mock_settings,
     ):
 

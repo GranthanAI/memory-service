@@ -7,6 +7,7 @@ and internal gRPC server handlers.
 """
 
 import socket
+from types import SimpleNamespace
 
 import grpc
 import pytest
@@ -30,11 +31,16 @@ def get_free_port() -> int:
 
 @pytest.fixture(scope="module")
 def http_client():
-    """Provides a TestClient for testing HTTP endpoints."""
-    # Ensure security API key is set for testing
+    """A TestClient that skips the app's startup: these routes only need the LLM service, and the real
+    startup needs Cassandra, Redis and Milvus, which CI does not have."""
     settings.API_KEY = "test-secret"
-    with TestClient(app) as client:
-        yield client
+    LLMManager._instance = None
+    llm_service = LLMService(LLMManager(MockLLMProvider()))
+    previous = getattr(app.state, "container", None)
+    app.state.container = SimpleNamespace(llm_service=llm_service)
+    yield TestClient(app)
+    app.state.container = previous
+    LLMManager._instance = None
 
 
 def test_http_summarize_endpoint_success(http_client):

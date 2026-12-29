@@ -96,9 +96,12 @@ def turn_identity(payload: dict) -> dict:
 # (RetryScheduler re-publishes the
 # original payload to the memory-update topic after an exponential backoff); after this many attempts the job is parked
 # as FAILED (the dead-letter record) instead of being retried forever.
+# isort: off
 from app.workers.retry_support import (  # noqa: E402,F401 - re-exported for tests
     MAX_ATTEMPTS as MAX_INGEST_ATTEMPTS,
 )
+
+# isort: on
 
 JOB_TYPE = "memory_update"
 

@@ -3,7 +3,7 @@ import logging
 
 import pytest
 
-from app.core.config import SystemSettings, settings
+from app.core.config import SystemSettings
 from app.core.exceptions import (
     CircuitBreakerOpenException,
     DeduplicationException,
@@ -17,11 +17,20 @@ from app.core.logging import (
 )
 
 
-def test_system_settings_loading():
+def test_system_settings_loading(monkeypatch):
     """
     Asserts all configuration groups load with correct defaults.
     Covers all settings groups added in Phase 2 (LLD v3.1).
     """
+    # the code defaults, not whatever a developer's .env sets
+    for (
+        name
+    ) in (
+        SystemSettings.model_fields
+    ):  # other tests may have put .env values in os.environ
+        monkeypatch.delenv(name, raising=False)
+    settings = SystemSettings(_env_file=None)
+
     # Core
     assert settings.APP_NAME == "graphgpt-memory-service"
     assert settings.HTTP_PORT == 8000

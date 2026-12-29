@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.core.config import settings
 from app.db.session import close_db_sessions, initialize_db_sessions
 
 # ─── Helper: mock all three healthy drivers ────────────────────────────────────
@@ -161,7 +162,9 @@ class TestSessionOrchestrator:
 
             mock_cass_connect.assert_called_once()
             mock_redis.ping.assert_called_once()
-            mock_milvus_connect.assert_called_once_with("localhost", 19530)
+            mock_milvus_connect.assert_called_once_with(
+                settings.MILVUS_HOST, settings.MILVUS_PORT
+            )
 
     @pytest.mark.asyncio
     async def test_cassandra_failure_raises_runtime_error(self):
