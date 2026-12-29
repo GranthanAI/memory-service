@@ -21,3 +21,4 @@ flake8>=7.0.0
 isort>=5.13.2
 tiktoken>=0.7.0
 sentry-sdk>=2.0,<3
+groq>=1.6.0,<2
