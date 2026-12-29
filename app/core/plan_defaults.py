@@ -20,4 +20,6 @@ FREE_LIMITS: dict[str, int] = {
     "custom_modes": 3,
     "mode_instruction_chars": 1000,
     "think_longer_per_day": 0,
+    "connectors": 1,
+    "connector_writes_per_day": 0,
 }
