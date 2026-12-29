@@ -25,3 +25,8 @@ jobs:
       - name: Unit tests (tests/integration needs Cassandra, Kafka, Redis and Milvus and is not run here)
         run: .venv/bin/python -m pytest -q tests/unit
       - run: docker build -t memory-service .
+      # A plain build succeeds even when the image cannot start, so run it once.
+      - name: Launcher runs in the image
+        run: docker run --rm memory-service sh -c 'command -v uvicorn && uvicorn --version'
+      - name: App imports in the image
+        run: docker run --rm memory-service python -c "import app.main"
